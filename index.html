@@ -342,6 +342,13 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
       </div>
       <div class="shdr">
         <span style="flex:1"></span>
+        <select id="cur-month-num" onchange="setCurMonthNum(this.value)" title="이번달(현재 점수) 월 직접 설정" style="width:62px;padding:2px 2px;border-radius:4px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.15);color:#fff;font-size:10px;font-weight:600;outline:none;cursor:pointer;text-align:center;margin-right:4px;">
+          <option value="">달 자동</option>
+          <option value="1">1월</option><option value="2">2월</option><option value="3">3월</option>
+          <option value="4">4월</option><option value="5">5월</option><option value="6">6월</option>
+          <option value="7">7월</option><option value="8">8월</option><option value="9">9월</option>
+          <option value="10">10월</option><option value="11">11월</option><option value="12">12월</option>
+        </select>
         <select id="cur-month-sel" onchange="loadCurMonth(this.value)" style="width:68px;padding:2px 2px;border-radius:4px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.15);color:#fff;font-size:10px;font-weight:600;outline:none;cursor:pointer;text-align:center;">
           <option value="new">신규</option>
         </select>
@@ -1001,6 +1008,7 @@ let RCATS = getCats().map(c=>({...c,level:'excellent',prev:'developing'}));
 let rChart = null;
 let curMonthLabel = '이번달';
 let prevMonthLabel = '지난달';
+let curMonthManual = false; // 사용자가 달을 직접 골랐는지(날짜 자동값 덮어쓰기)
 let showPrevCol = false;
 let showCurCol = true;
 
@@ -1014,9 +1022,20 @@ function getMonthLabel(dateStr) {
   return m + '월';
 }
 
+// 영역별 점수 — 이번달(현재 점수) 월 직접 설정. 빈 값이면 날짜에서 자동.
+function setCurMonthNum(v) {
+  curMonthManual = !!v;
+  curMonthLabel = v ? (v + '월') : (getMonthLabel(document.getElementById('r-date').value) || '이번달');
+  const hdr = document.getElementById('cur-month-hdr');
+  if (hdr) hdr.textContent = curMonthLabel;
+  toast(`📅 이번달을 ${curMonthLabel}(으)로 설정했어요`);
+}
+
 function updateMonthHeaders() {
-  const dateVal = document.getElementById('r-date').value;
-  curMonthLabel = getMonthLabel(dateVal) || '이번달';
+  if (!curMonthManual) {
+    const dateVal = document.getElementById('r-date').value;
+    curMonthLabel = getMonthLabel(dateVal) || '이번달';
+  }
   const hdr = document.getElementById('cur-month-hdr');
   if (hdr) hdr.textContent = curMonthLabel;
 }
@@ -1071,6 +1090,9 @@ function pickStu(name) {
 }
 
 function loadCurMonth(key) {
+  // 저장된 달/신규 선택 시엔 수동 월 설정 초기화 (그 달의 날짜에서 자동)
+  curMonthManual = false;
+  const numSel = document.getElementById('cur-month-num'); if (numSel) numSel.value = '';
   if (!key || key === 'new') {
     RCATS = getCats().map(c=>({...c, level:'excellent', prev: RCATS.find(x=>x.ko===c.ko)?.prev||'developing'}));
     curMonthLabel = getMonthLabel(document.getElementById('r-date').value) || '이번달';

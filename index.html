@@ -70,6 +70,8 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 /* SETTINGS PANEL */
 .settings-panel{display:none;position:fixed;top:48px;right:0;width:300px;background:#fff;border-left:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0 0 0 12px;box-shadow:-4px 4px 20px rgba(0,0,0,0.1);z-index:400;padding:18px;max-height:calc(100vh - 56px);overflow-y:auto;}
 .settings-panel.open{display:block;}
+body:not(.is-admin) .admin-only{display:none!important;}
+.admin-badge{font-size:11px;font-weight:700;color:#fff;background:#d63b3b;border-radius:10px;padding:2px 8px;}
 .settings-panel h3{font-size:14px;font-weight:700;color:var(--primary);margin-bottom:14px;}
 .sf{margin-bottom:11px;}
 .sf label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
@@ -243,15 +245,19 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
     </div>
     <button class="btn btn-p" style="width:100%;margin-top:6px;font-size:12px;" onclick="saveAiPrompt()">프롬프트 저장</button>
   </div>
-  <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
-    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">🔑 비밀번호 변경</div>
+  <button class="mcanel" style="width:100%;margin-top:8px;text-align:center;" onclick="closeSettings()">닫기</button>
+</div>
+
+<!-- Password -->
+<div class="settings-panel" id="pw-panel">
+    <h3>🔑 비밀번호 변경</h3>
+    <div id="pw-who" style="font-size:11px;color:var(--muted);margin-bottom:10px;"></div>
     <div class="sf"><label>현재 비밀번호</label><input id="pw-cur" type="password" autocomplete="current-password"></div>
     <div class="sf"><label>새 비밀번호 (6자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
     <div class="sf"><label>새 비밀번호 확인</label><input id="pw-new2" type="password" autocomplete="new-password"></div>
     <div id="pw-msg" style="font-size:12px;min-height:16px;margin-bottom:4px;"></div>
     <button class="btn btn-p" id="pw-btn" style="width:100%;font-size:12px;" onclick="changePassword()">비밀번호 변경</button>
-  </div>
-  <button class="mcanel" style="width:100%;margin-top:8px;text-align:center;" onclick="closeSettings()">닫기</button>
+  <button class="mcanel" style="width:100%;margin-top:8px;text-align:center;" onclick="document.getElementById('pw-panel').classList.remove('open')">닫기</button>
 </div>
 
 <!-- Category Modal -->
@@ -271,7 +277,9 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
   <div class="nav-tab" id="ntab-report" onclick="gotoPage('report')">📄 리포트 생성</div>
   <div class="nav-right">
     <div class="fb-dot" id="fb-dot" title="Firebase 연결됨"></div>
-    <button class="nbtn" onclick="toggleSettings()">⚙️ 설정</button>
+    <span class="admin-badge admin-only">관리자</span>
+    <button class="nbtn admin-only" onclick="toggleSettings()">⚙️ 설정</button>
+    <button class="nbtn" onclick="togglePwPanel()">🔑 비밀번호</button>
     <button class="nbtn" onclick="doLogout()">🚪 로그아웃</button>
     <button class="nbtn" onclick="syncFromFirebase()">☁️ 동기화</button>
     <button class="nbtn" onclick="exportData()">📤 백업</button>
@@ -379,7 +387,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 {"strengths":"내용","dev":"내용","parent":"내용"}</textarea>
         </div>
 
-        <div class="rf" style="margin-top:8px;">
+        <div class="rf admin-only" style="margin-top:8px;">
           <label style="display:flex;align-items:center;justify-content:space-between;">
             <span>🤖 Claude 프롬프트</span>
             <button onclick="saveAiPrompt()" style="background:none;border:none;color:rgba(255,255,255,0.6);font-size:10px;cursor:pointer;font-family:inherit;padding:0;">💾 저장</button>
@@ -433,6 +441,8 @@ const RP = 'epl_r_', CK = 'epl_cats', AK = 'epl_acad', OK = 'epl_oai', FBCFG = {
 
 let fbDb = null, fbAuth = null, fbUser = null;
 const LOGIN_DOMAIN = '@eplreport.app';
+const ADMIN_EMAILS = ['admin@eplreport.app'];
+function isAdmin() { return !!(fbUser && ADMIN_EMAILS.includes((fbUser.email||'').toLowerCase())); }
 const DEFAULT_ACAD = {name:'EPL영어학원', phone:'031-8005-7905', course:'원서+개별진도'};
 
 async function doLogin(ev) {
@@ -485,6 +495,8 @@ function doLogout() {
 }
 function onAuth(user) {
   fbUser = user;
+  document.body.classList.toggle('is-admin', isAdmin());
+  if (!isAdmin()) closeSettings();
   const ov = document.getElementById('setup-ov');
   if (user) {
     if (!getAcad()) dbSave(AK, DEFAULT_ACAD);
@@ -638,7 +650,15 @@ function applyAcad() {
   if (rc && a.course) rc.value = a.course;
 }
 
+function togglePwPanel() {
+  const p = document.getElementById('pw-panel');
+  document.getElementById('pw-who').textContent = fbUser ? '로그인 계정: ' + (fbUser.email||'').replace(LOGIN_DOMAIN,'') : '';
+  closeSettings();
+  p.classList.toggle('open');
+}
 function toggleSettings() {
+  if (!isAdmin()) { toast('관리자만 설정을 열 수 있어요'); return; }
+  document.getElementById('pw-panel').classList.remove('open');
   const p = document.getElementById('settings-panel');
   if (!p.classList.contains('open')) {
     const a = getAcad()||{};
@@ -689,6 +709,8 @@ function saveSettings() {
 document.addEventListener('click', e => {
   if (!e.target.closest('#settings-panel') && !e.target.closest('[onclick*="toggleSettings"]'))
     document.getElementById('settings-panel').classList.remove('open');
+  if (!e.target.closest('#pw-panel') && !e.target.closest('[onclick*="togglePwPanel"]'))
+    document.getElementById('pw-panel').classList.remove('open');
   if (!e.target.closest('#r-sugg') && e.target.id!=='r-stu')
     document.getElementById('r-sugg').style.display = 'none';
 });

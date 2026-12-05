@@ -814,7 +814,10 @@ function editPreview() {
   if (!pvKey) return;
   const data = dbLoad(pvKey); if (!data) return;
   document.getElementById('r-acad').value = data.academy||'';
-  document.getElementById('r-course').value = data.course || (getAcad()||{}).course || '';
+  { // 예전 '원서+개별진도' 계열 과정명은 지금 학원 과정명으로 바꿔서 불러옴 (SE·DC 같은 레벨명은 그대로)
+    const cur=(getAcad()||{}).course||'', c=data.course||'';
+    document.getElementById('r-course').value = (!c || c.includes('개별')) ? (cur||c) : c;
+  }
   document.getElementById('r-stu').value = data.studentName||'';
   document.getElementById('r-date').value = data.date||'';
   document.getElementById('r-str').value = data.str||'';

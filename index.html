@@ -10,8 +10,8 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, set, get, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-window.__fb = { initializeApp, getDatabase, ref, set, get, remove, getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut };
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+window.__fb = { initializeApp, getDatabase, ref, set, get, remove, getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword };
 window.dispatchEvent(new Event('fbready'));
 </script>
 <style>
@@ -68,7 +68,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 .sfield input:focus{border-color:var(--primary);}
 
 /* SETTINGS PANEL */
-.settings-panel{display:none;position:fixed;top:48px;right:0;width:300px;background:#fff;border-left:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0 0 0 12px;box-shadow:-4px 4px 20px rgba(0,0,0,0.1);z-index:400;padding:18px;}
+.settings-panel{display:none;position:fixed;top:48px;right:0;width:300px;background:#fff;border-left:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0 0 0 12px;box-shadow:-4px 4px 20px rgba(0,0,0,0.1);z-index:400;padding:18px;max-height:calc(100vh - 56px);overflow-y:auto;}
 .settings-panel.open{display:block;}
 .settings-panel h3{font-size:14px;font-weight:700;color:var(--primary);margin-bottom:14px;}
 .sf{margin-bottom:11px;}
@@ -253,6 +253,14 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
       <textarea id="st-ai-sys" rows="8" style="width:100%;padding:8px 10px;border-radius:6px;border:1.5px solid var(--border);font-family:inherit;font-size:11px;outline:none;resize:vertical;line-height:1.5;"></textarea>
     </div>
     <button class="btn btn-p" style="width:100%;margin-top:6px;font-size:12px;" onclick="saveAiPrompt()">프롬프트 저장</button>
+  </div>
+  <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
+    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">🔑 비밀번호 변경</div>
+    <div class="sf"><label>현재 비밀번호</label><input id="pw-cur" type="password" autocomplete="current-password"></div>
+    <div class="sf"><label>새 비밀번호 (6자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
+    <div class="sf"><label>새 비밀번호 확인</label><input id="pw-new2" type="password" autocomplete="new-password"></div>
+    <div id="pw-msg" style="font-size:12px;min-height:16px;margin-bottom:4px;"></div>
+    <button class="btn btn-p" id="pw-btn" style="width:100%;font-size:12px;" onclick="changePassword()">비밀번호 변경</button>
   </div>
   <button class="mcanel" style="width:100%;margin-top:8px;text-align:center;" onclick="closeSettings()">닫기</button>
 </div>
@@ -457,6 +465,31 @@ async function doLogin(ev) {
       : '아이디 또는 비밀번호가 맞지 않습니다.';
   }
   btn.disabled = false; btn.textContent = '로그인';
+}
+async function changePassword() {
+  const msg = document.getElementById('pw-msg'), btn = document.getElementById('pw-btn');
+  const cur = document.getElementById('pw-cur').value, nw = document.getElementById('pw-new').value, nw2 = document.getElementById('pw-new2').value;
+  const say = (t, ok) => { msg.textContent = t; msg.style.color = ok ? '#1a8f4a' : '#d63b3b'; };
+  if (!fbAuth || !fbAuth.currentUser) return say('로그인 상태가 아닙니다.');
+  if (!cur || !nw) return say('현재 비밀번호와 새 비밀번호를 입력해주세요.');
+  if (nw.length < 6) return say('새 비밀번호는 6자 이상이어야 해요.');
+  if (nw !== nw2) return say('새 비밀번호 두 칸이 서로 달라요.');
+  btn.disabled = true; btn.textContent = '변경 중...'; say('', true);
+  try {
+    const u = fbAuth.currentUser, F = window.__fb;
+    await F.reauthenticateWithCredential(u, F.EmailAuthProvider.credential(u.email, cur));
+    await F.updatePassword(u, nw);
+    ['pw-cur','pw-new','pw-new2'].forEach(id => document.getElementById(id).value = '');
+    say('✅ 비밀번호가 바뀌었어요. 다음 로그인부터 새 비밀번호를 쓰세요.', true);
+  } catch(e) {
+    const c = (e && e.code) || '';
+    say(c.includes('wrong-password') || c.includes('invalid-credential') ? '현재 비밀번호가 맞지 않아요.'
+      : c.includes('too-many') ? '여러 번 틀렸어요. 잠시 뒤 다시 시도해주세요.'
+      : c.includes('weak-password') ? '새 비밀번호가 너무 약해요. 6자 이상으로 해주세요.'
+      : c.includes('network') ? '인터넷 연결을 확인해주세요.'
+      : '변경 실패: ' + (c || e));
+  }
+  btn.disabled = false; btn.textContent = '비밀번호 변경';
 }
 function doLogout() {
   if (fbAuth) window.__fb.signOut(fbAuth);

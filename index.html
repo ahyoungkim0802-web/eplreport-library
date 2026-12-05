@@ -330,7 +330,7 @@ body:not(.is-admin) .admin-only{display:none!important;}
     <div class="rpt-sidebar">
       <div class="sl">학원 정보</div>
       <div class="rf"><label>학원명</label><input id="r-acad" value="EPL영어학원"></div>
-      <div class="rf"><label>과정명</label><input id="r-course" value="Bridge Writing 2"></div>
+      <div class="rf"><label>과정명</label><input id="r-course" value="원서 기반 통합영어"></div>
 
       <div class="sl">학생 정보</div>
       <div class="rf" style="position:relative">
@@ -435,7 +435,7 @@ let fbDb = null, fbAuth = null, fbUser = null;
 const LOGIN_DOMAIN = '@eplreport.app';
 const ADMIN_EMAILS = ['admin@eplreport.app'];
 function isAdmin() { return !!(fbUser && ADMIN_EMAILS.includes((fbUser.email||'').toLowerCase())); }
-const DEFAULT_ACAD = {name:'EPL영어학원', phone:'031-8005-7905', course:'원서+개별진도'};
+const DEFAULT_ACAD = {name:'EPL영어학원', phone:'031-8005-7905', course:'원서 기반 통합영어'};
 
 async function doLogin(ev) {
   ev.preventDefault();
@@ -582,6 +582,10 @@ async function syncFromFirebase(silent) {
     let downloaded=0;
     const snap=await get(ref(fbDb,key+'/reports'));
     if(snap.exists()){Object.entries(snap.val()).forEach(([k,v])=>{dbSave(k,v);downloaded++;});}
+    // 관리자가 설정에서 바꾼 학원 정보(과정명 등)를 모든 기기에 반영 (바뀐 경우에만)
+    const asnap=await get(ref(fbDb,key+'/academy'));
+    if(asnap.exists()){const fa=asnap.val(), la=getAcad()||{};
+      if(fa&&fa.name&&['name','phone','course'].some(f=>(fa[f]||'')!==(la[f]||''))){localStorage.setItem(AK,JSON.stringify(fa));applyAcad();}}
     renderStuList('');
     if(!silent) toast('☁️ 동기화 완료! ↑'+uploaded+' ↓'+downloaded);
   } catch(e) { if(!silent)toast('❌ 동기화 실패: '+e.message); }
@@ -695,7 +699,9 @@ async function loadAiPrompt() {
 function saveSettings() {
   const name = document.getElementById('st-name').value.trim();
   if (!name) { alert('학원 이름을 입력해주세요'); return; }
-  dbSave(AK, {name, phone:document.getElementById('st-phone').value.trim(), course:document.getElementById('st-course').value.trim()});
+  const acad = {name, phone:document.getElementById('st-phone').value.trim(), course:document.getElementById('st-course').value.trim()};
+  dbSave(AK, acad);
+  fbSave('academy', acad);   // 다른 기기(선생님)에도 반영
   applyAcad(); closeSettings(); toast('설정 저장됐어요!');
 }
 

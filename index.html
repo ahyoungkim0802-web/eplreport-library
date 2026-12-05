@@ -10,7 +10,8 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, set, get, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-window.__fb = { initializeApp, getDatabase, ref, set, get, remove };
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+window.__fb = { initializeApp, getDatabase, ref, set, get, remove, getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut };
 window.dispatchEvent(new Event('fbready'));
 </script>
 <style>
@@ -56,7 +57,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 .mcanel{padding:8px 16px;border-radius:6px;border:1.5px solid var(--border);background:none;font-size:13px;cursor:pointer;}
 
 /* ACADEMY SETUP */
-.setup-ov{display:none;position:fixed;inset:0;background:rgba(10,20,50,0.95);z-index:9000;align-items:center;justify-content:center;}
+.setup-ov{display:none;position:fixed;inset:0;background:#0a1432;z-index:9000;align-items:center;justify-content:center;}
 .setup-ov.open{display:flex;}
 .setup-box{background:#fff;border-radius:16px;padding:36px;width:460px;max-width:96vw;}
 .setup-box h2{font-size:20px;font-weight:900;color:var(--primary);margin-bottom:6px;}
@@ -216,16 +217,16 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 <body>
 
 <!-- Setup -->
-<div class="setup-ov" id="setup-ov">
-  <div class="setup-box">
-    <div style="font-size:36px;margin-bottom:12px">🏫</div>
-    <h2>학원 정보를 입력해주세요</h2>
-    <p>처음 한 번만 설정하면 돼요. 나중에 ⚙️ 설정에서 변경 가능해요.</p>
-    <div class="sfield"><label>학원 이름 *</label><input id="su-name" placeholder="예: EPL영어학원"></div>
-    <div class="sfield"><label>전화번호</label><input id="su-phone" placeholder="예: 031-0000-0000"></div>
-    <div class="sfield"><label>기본 과정명</label><input id="su-course" placeholder="예: Bridge Writing 2"></div>
-    <button class="btn btn-p" style="width:100%;padding:12px;font-size:14px;margin-top:8px;" onclick="saveSetup()">시작하기 →</button>
-  </div>
+<div class="setup-ov open" id="setup-ov">
+  <form class="setup-box" onsubmit="doLogin(event)">
+    <div style="font-size:36px;margin-bottom:12px">🔒</div>
+    <h2>EPL영어학원 리포트</h2>
+    <p>아이디와 비밀번호를 입력해주세요.</p>
+    <div class="sfield"><label>아이디</label><input id="lg-id" autocomplete="username" autocapitalize="off"></div>
+    <div class="sfield"><label>비밀번호</label><input id="lg-pw" type="password" autocomplete="current-password"></div>
+    <div id="lg-err" style="color:#d63b3b;font-size:12px;min-height:18px;margin-bottom:4px;"></div>
+    <button class="btn btn-p" id="lg-btn" type="submit" style="width:100%;padding:12px;font-size:14px;margin-top:4px;">로그인</button>
+  </form>
 </div>
 
 <!-- Settings -->
@@ -240,9 +241,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
     <div class="sf"><label>Notion 토큰</label><input id="st-notion-token" type="password" placeholder="secret_..."></div>
     <div class="sf"><label>이번 달 DB 링크 (매달 교체)</label><input id="st-notion-db" placeholder="https://notion.so/..."></div>
     <div class="sf"><label>학생이름 컬럼명</label><input id="st-notion-nameCol" placeholder="학생 이름"></div>
-    <div class="sf"><label>JonT 식별자</label><input id="st-notion-jonId" placeholder="Jon"></div>
     <div class="sf"><label>SandyT 식별자</label><input id="st-notion-sandyId" placeholder="Sandy"></div>
-    <div class="sf"><label>JonT 코멘트 컬럼</label><input id="st-notion-jonCmt" placeholder="JonT Comments"></div>
     <div class="sf"><label>SandyT 코멘트 컬럼</label><input id="st-notion-sandyCmt" placeholder="Sandy T Comments"></div>
     <div style="font-size:10px;color:var(--muted);margin-bottom:6px;">영역 컬럼명 (앱 영역명 = Notion 컬럼명)</div>
     <div id="st-notion-catmap"></div>
@@ -276,6 +275,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
   <div class="nav-right">
     <div class="fb-dot" id="fb-dot" title="Firebase 연결됨"></div>
     <button class="nbtn" onclick="toggleSettings()">⚙️ 설정</button>
+    <button class="nbtn" onclick="doLogout()">🚪 로그아웃</button>
     <button class="nbtn" onclick="syncFromFirebase()">☁️ 동기화</button>
     <button class="nbtn" onclick="exportData()">📤 백업</button>
     <button class="nbtn" onclick="document.getElementById('imp-file').click()">📥 복원</button>
@@ -434,18 +434,60 @@ const RP = 'epl_r_', CK = 'epl_cats', AK = 'epl_acad', OK = 'epl_oai', NK = 'epl
   appId:"1:970963977890:web:abfea5a026f3b6962f39fb"
 };
 
-let fbDb = null;
+let fbDb = null, fbAuth = null, fbUser = null;
+const LOGIN_DOMAIN = '@eplreport.app';
+const DEFAULT_ACAD = {name:'EPL영어학원', phone:'031-8005-7905', course:'원서+개별진도'};
+
+async function doLogin(ev) {
+  ev.preventDefault();
+  const err = document.getElementById('lg-err'), btn = document.getElementById('lg-btn');
+  let id = document.getElementById('lg-id').value.trim();
+  const pw = document.getElementById('lg-pw').value;
+  if (!id || !pw) { err.textContent = '아이디와 비밀번호를 입력해주세요.'; return; }
+  if (!fbAuth) { err.textContent = '서버 연결 중입니다. 잠시 뒤 다시 눌러주세요.'; return; }
+  if (!id.includes('@')) id += LOGIN_DOMAIN;
+  btn.disabled = true; btn.textContent = '확인 중...'; err.textContent = '';
+  try {
+    await window.__fb.signInWithEmailAndPassword(fbAuth, id, pw);
+  } catch(e) {
+    const c = (e && e.code) || '';
+    err.textContent = c.includes('network') ? '인터넷 연결을 확인해주세요.'
+      : c.includes('too-many') ? '여러 번 틀렸습니다. 잠시 뒤 다시 시도해주세요.'
+      : c.includes('operation-not-allowed') ? '로그인 설정이 아직 켜지지 않았습니다. (Firebase 설정 필요)'
+      : '아이디 또는 비밀번호가 맞지 않습니다.';
+  }
+  btn.disabled = false; btn.textContent = '로그인';
+}
+function doLogout() {
+  if (fbAuth) window.__fb.signOut(fbAuth);
+}
+function onAuth(user) {
+  fbUser = user;
+  const ov = document.getElementById('setup-ov');
+  if (user) {
+    if (!getAcad()) dbSave(AK, DEFAULT_ACAD);
+    ov.classList.remove('open');
+    document.getElementById('lg-pw').value = '';
+    applyAcad();
+    loadAiPrompt();
+    syncFromFirebase(true);
+  } else {
+    ov.classList.add('open');
+  }
+}
 
 window.addEventListener('fbready', () => {
   try {
     const { initializeApp, getDatabase } = window.__fb;
-    fbDb = getDatabase(initializeApp(FBCFG));
+    const fbApp = initializeApp(FBCFG);
+    fbDb = getDatabase(fbApp);
+    fbAuth = window.__fb.getAuth(fbApp);
+    window.__fb.onAuthStateChanged(fbAuth, onAuth);
     document.getElementById('fb-dot').classList.add('on');
-    if (getAcad()) syncFromFirebase(true);
     document.addEventListener('visibilitychange', () => {
-      if(!document.hidden && fbDb && getAcad()) syncFromFirebase(true);
+      if(!document.hidden && fbDb && fbUser && getAcad()) syncFromFirebase(true);
     });
-    setInterval(() => { if(fbDb && getAcad()) syncFromFirebase(true); }, 30000);
+    setInterval(() => { if(fbDb && fbUser && getAcad()) syncFromFirebase(true); }, 30000);
   } catch(e) { console.warn('FB:', e); }
 });
 
@@ -455,11 +497,11 @@ function fbKey() {
 }
 
 async function fbSave(key, data) {
-  if (!fbDb) return;
+  if (!fbDb || !fbUser) return;
   try { const { ref, set } = window.__fb; await set(ref(fbDb, fbKey()+'/'+key), data); } catch(e) {}
 }
 async function fbDel(key) {
-  if (!fbDb) return;
+  if (!fbDb || !fbUser) return;
   try { const { ref, remove } = window.__fb; await remove(ref(fbDb, fbKey()+'/'+key)); } catch(e) {}
 }
 
@@ -504,7 +546,7 @@ let _syncing=false;
 async function syncFromFirebase(silent) {
   if(_syncing) return;
   if (!fbDb) { if(!silent)toast('❌ Firebase 연결 안됨'); return; }
-  if (!getAcad()) { if(!silent)toast('❌ 학원 설정을 먼저 해주세요'); return; }
+  if (!fbUser || !getAcad()) { if(!silent)toast('❌ 로그인이 필요해요'); return; }
   _syncing=true;
   try {
     const { ref, get } = window.__fb;
@@ -574,17 +616,6 @@ function applyAcad() {
   if (rc && a.course) rc.value = a.course;
 }
 
-function saveSetup() {
-  const name = document.getElementById('su-name').value.trim();
-  if (!name) { alert('학원 이름을 입력해주세요'); return; }
-  const a = {name, phone:document.getElementById('su-phone').value.trim(), course:document.getElementById('su-course').value.trim()};
-  dbSave(AK, a);
-  document.getElementById('setup-ov').classList.remove('open');
-  applyAcad();
-  setTimeout(()=>syncFromFirebase(), 500);
-  toast(`"${name}" 으로 설정됐어요!`);
-}
-
 function toggleSettings() {
   const p = document.getElementById('settings-panel');
   if (!p.classList.contains('open')) {
@@ -597,9 +628,7 @@ function toggleSettings() {
     document.getElementById('st-notion-token').value = ns.token||'';
     document.getElementById('st-notion-db').value = ns.dbLink||'';
     document.getElementById('st-notion-nameCol').value = ns.nameCol||'학생 이름';
-    document.getElementById('st-notion-jonId').value = ns.jonId||'Jon';
     document.getElementById('st-notion-sandyId').value = ns.sandyId||'Sandy';
-    document.getElementById('st-notion-jonCmt').value = ns.jonComment||'JonT Comments';
     document.getElementById('st-notion-sandyCmt').value = ns.sandyComment||'Sandy T Comments';
     renderNotionCatMap();
     loadAiPrompt();
@@ -623,7 +652,7 @@ async function loadAiPrompt() {
   document.getElementById('ai-sys').value = val;
   document.getElementById('st-ai-sys').value = val;
   // Firebase에서 최신값 덮어쓰기
-  if (fbDb && getAcad()) {
+  if (fbDb && fbUser && getAcad()) {
     try {
       const { ref, get } = window.__fb;
       const snap = await get(ref(fbDb, fbKey()+'/ai_prompt'));
@@ -651,9 +680,7 @@ function saveNotionSettings() {
     token: document.getElementById('st-notion-token').value.trim(),
     dbLink: document.getElementById('st-notion-db').value.trim(),
     nameCol: document.getElementById('st-notion-nameCol').value.trim() || '학생 이름',
-    jonId: document.getElementById('st-notion-jonId').value.trim() || 'Jon',
     sandyId: document.getElementById('st-notion-sandyId').value.trim() || 'Sandy',
-    jonComment: document.getElementById('st-notion-jonCmt').value.trim() || 'JonT Comments',
     sandyComment: document.getElementById('st-notion-sandyCmt').value.trim() || 'Sandy T Comments',
     catMapping: {}
   };
@@ -739,7 +766,6 @@ async function notionLoadStudent() {
 
     const props = data.results[0].properties;
     const catMap = ns.catMapping || {};
-    const jonId = ns.jonId || 'Jon';
     const sandyId = ns.sandyId || 'Sandy';
 
     RCATS.forEach((cat, i) => {
@@ -748,29 +774,22 @@ async function notionLoadStudent() {
       if (!prop) return;
       const values = prop.multi_select || prop.select ? (prop.multi_select || [prop.select]) : [];
       const filtered = values.filter(Boolean);
-      let jonLevel = null, sandyLevel = null;
+      let sandyLevel = null;
       filtered.forEach(v => {
         const level = parseNotionLevel(v.name);
-        if (v.name.includes(jonId)) jonLevel = level;       // Jon = 원어민T
         if (v.name.includes(sandyId)) sandyLevel = level;   // Sandy = 한국T
       });
-      // Jon = 원어민T → prev, Sandy = 한국T → level
       if (sandyLevel) RCATS[i].level = sandyLevel;
-      if (jonLevel) RCATS[i].prev = jonLevel;
-      // Sandy 없으면 (온라인숙제 등) Jon 값을 양쪽 다
-      if (jonLevel && !sandyLevel) RCATS[i].level = jonLevel;
     });
     renderScoreRows();
 
-    const jonText = getRichText(props[ns.jonComment || 'JonT Comments']);
     const sandyText = getRichText(props[ns.sandyComment || 'Sandy T Comments']);
 
-    if (jonText || sandyText) {
-      const jonP = parseNotionComment(jonText);
+    if (sandyText) {
       const sandyP = parseNotionComment(sandyText);
-      document.getElementById('d-str').value = [jonP.str && `[Jon] ${jonP.str}`, sandyP.str && `[Sandy] ${sandyP.str}`].filter(Boolean).join('\n');
-      document.getElementById('d-dev').value = [jonP.dev && `[Jon] ${jonP.dev}`, sandyP.dev && `[Sandy] ${sandyP.dev}`].filter(Boolean).join('\n');
-      document.getElementById('d-par').value = [jonP.par && `[Jon] ${jonP.par}`, sandyP.par && `[Sandy] ${sandyP.par}`].filter(Boolean).join('\n');
+      document.getElementById('d-str').value = sandyP.str || '';
+      document.getElementById('d-dev').value = sandyP.dev || '';
+      document.getElementById('d-par').value = sandyP.par || '';
       toast('📥 Notion 로드 완료! Claude가 변환 중...');
       await aiGenerate();
     } else {
@@ -933,7 +952,8 @@ function jpgPreview() {
     const cv = pt.querySelector('#chartWrap canvas');
     let ci = null;
     if (cv) ci = buildChart(data, cv.getContext('2d'), 3);
-    setTimeout(() => {
+    setTimeout(async () => {
+      await freezeCharts(pt, pt);
       const footer = pt.querySelector('.rfooter');
       const H = footer ? footer.offsetTop + footer.offsetHeight : pt.scrollHeight;
       html2canvas(pt,{scale:3,useCORS:true,backgroundColor:'#ffffff',logging:false,width:720,height:H,windowWidth:820,windowHeight:H+100}).then(c=>{
@@ -944,6 +964,21 @@ function jpgPreview() {
       });
     }, 400);
   }, 100);
+}
+
+function freezeCharts(srcRoot, dstRoot) {
+  const src = Array.from(srcRoot.querySelectorAll('canvas'));
+  const dst = Array.from(dstRoot.querySelectorAll('canvas'));
+  return Promise.all(src.map((cv, i) => {
+    if (!dst[i]) return null;
+    const img = new Image();
+    const w = cv.offsetWidth || 190, h = cv.offsetHeight || 190;
+    img.style.cssText = 'display:block;width:' + w + 'px;height:' + h + 'px;';
+    const done = new Promise(res => { img.onload = res; img.onerror = res; });
+    img.src = cv.toDataURL('image/png');
+    dst[i].replaceWith(img);
+    return done;
+  }));
 }
 
 function drawChart(data, sel, dpr, inst, setter) {
@@ -1180,7 +1215,7 @@ async function aiGenerate() {
   const btn = document.getElementById('ai-btn');
   btn.disabled=true; btn.innerHTML='<span class="spin"></span> 작성 중...';
 
-  const userMsg = `학생: ${student}\n과정: ${course}\n조건: ${cond}\n\n[선생님 메모]\n강점: ${dS||'없음'}\n보완: ${dD||'없음'}\n학부모: ${dP||'없음'}\n\n중요: [Jon] 으로 시작하는 내용은 반드시 영어로 작성하고, [Sandy] 로 시작하는 내용은 반드시 한국어로 작성하세요. 절대 번역하지 마세요.\n\n위 메모를 바탕으로 다음 JSON 형식으로만 응답하세요:\n{"strengths":"내용","dev":"내용","parent":"내용"}`;
+  const userMsg = `학생: ${student}\n과정: ${course}\n조건: ${cond}\n\n[선생님 메모]\n강점: ${dS||'없음'}\n보완: ${dD||'없음'}\n학부모: ${dP||'없음'}\n\n중요: 반드시 한국어로 작성하세요.\n\n위 메모를 바탕으로 다음 JSON 형식으로만 응답하세요:\n{"strengths":"내용","dev":"내용","parent":"내용"}`;
 
   try {
     const WORKER_URL='https://bitter-leaf-eb4d.ahyoungkim0802.workers.dev';
@@ -1277,7 +1312,7 @@ function saveJpg() {
     clone.style.cssText = 'width:720px;min-width:720px;position:absolute;left:-9999px;top:0;background:#fff;padding:0;margin:0;';
     document.body.appendChild(clone);
 
-    requestAnimationFrame(() => {
+    freezeCharts(report, clone).then(() => requestAnimationFrame(() => {
       // footer(rfooter)까지의 실제 높이 계산
       const footer = clone.querySelector('.rfooter');
       const H = footer ? footer.offsetTop + footer.offsetHeight : clone.scrollHeight;
@@ -1299,7 +1334,7 @@ function saveJpg() {
         a.href = c.toDataURL('image/jpeg', 0.97);
         a.click();
       }).catch(() => { document.body.removeChild(clone); });
-    });
+    }));
   }, 700);
 }
 
@@ -1313,12 +1348,7 @@ loadAiPrompt();
 renderScoreRows();
 renderStuList('');
 
-const acad = getAcad();
-if (!acad) {
-  document.getElementById('setup-ov').classList.add('open');
-} else {
-  applyAcad();
-}
+if (getAcad()) applyAcad();
 </script>
 </body>
 </html>

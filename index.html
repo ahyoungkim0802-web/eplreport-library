@@ -237,17 +237,6 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
   <div class="sf"><label>기본 과정명</label><input id="st-course"></div>
   <button class="btn btn-p" style="width:100%;margin-top:6px;" onclick="saveSettings()">저장</button>
   <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
-    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:10px;">🗂 Notion 연동</div>
-    <div class="sf"><label>Notion 토큰</label><input id="st-notion-token" type="password" placeholder="secret_..."></div>
-    <div class="sf"><label>이번 달 DB 링크 (매달 교체)</label><input id="st-notion-db" placeholder="https://notion.so/..."></div>
-    <div class="sf"><label>학생이름 컬럼명</label><input id="st-notion-nameCol" placeholder="학생 이름"></div>
-    <div class="sf"><label>SandyT 식별자</label><input id="st-notion-sandyId" placeholder="Sandy"></div>
-    <div class="sf"><label>SandyT 코멘트 컬럼</label><input id="st-notion-sandyCmt" placeholder="Sandy T Comments"></div>
-    <div style="font-size:10px;color:var(--muted);margin-bottom:6px;">영역 컬럼명 (앱 영역명 = Notion 컬럼명)</div>
-    <div id="st-notion-catmap"></div>
-    <button class="btn btn-p" style="width:100%;margin-top:8px;font-size:12px;" onclick="saveNotionSettings()">Notion 설정 저장</button>
-  </div>
-  <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
     <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">🤖 Claude 프롬프트</div>
     <div class="sf"><label>시스템 프롬프트</label>
       <textarea id="st-ai-sys" rows="8" style="width:100%;padding:8px 10px;border-radius:6px;border:1.5px solid var(--border);font-family:inherit;font-size:11px;outline:none;resize:vertical;line-height:1.5;"></textarea>
@@ -432,7 +421,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 
 <script>
 // ═══ DB ═══
-const RP = 'epl_r_', CK = 'epl_cats', AK = 'epl_acad', OK = 'epl_oai', NK = 'epl_notion', FBCFG = {
+const RP = 'epl_r_', CK = 'epl_cats', AK = 'epl_acad', OK = 'epl_oai', FBCFG = {
   apiKey:"AIzaSyCY2Fbt2pJMPsxqrVOcwGqIdeXbkeMRw_E",
   authDomain:"epl-report.firebaseapp.com",
   databaseURL:"https://epl-report-default-rtdb.firebaseio.com",
@@ -656,14 +645,6 @@ function toggleSettings() {
     document.getElementById('st-name').value = a.name||'';
     document.getElementById('st-phone').value = a.phone||'';
     document.getElementById('st-course').value = a.course||'';
-    // Notion settings
-    const ns = getNotion();
-    document.getElementById('st-notion-token').value = ns.token||'';
-    document.getElementById('st-notion-db').value = ns.dbLink||'';
-    document.getElementById('st-notion-nameCol').value = ns.nameCol||'학생 이름';
-    document.getElementById('st-notion-sandyId').value = ns.sandyId||'Sandy';
-    document.getElementById('st-notion-sandyCmt').value = ns.sandyComment||'Sandy T Comments';
-    renderNotionCatMap();
     loadAiPrompt();
   }
   p.classList.toggle('open');
@@ -705,136 +686,6 @@ function saveSettings() {
   applyAcad(); closeSettings(); toast('설정 저장됐어요!');
 }
 
-// ═══ NOTION SETTINGS ═══
-function getNotion() { return dbLoad(NK) || {}; }
-
-function saveNotionSettings() {
-  const ns = {
-    token: document.getElementById('st-notion-token').value.trim(),
-    dbLink: document.getElementById('st-notion-db').value.trim(),
-    nameCol: document.getElementById('st-notion-nameCol').value.trim() || '학생 이름',
-    sandyId: document.getElementById('st-notion-sandyId').value.trim() || 'Sandy',
-    sandyComment: document.getElementById('st-notion-sandyCmt').value.trim() || 'Sandy T Comments',
-    catMapping: {}
-  };
-  document.querySelectorAll('#st-notion-catmap .notion-cat-row').forEach(row => {
-    const ko = row.dataset.ko;
-    const val = row.querySelector('input').value.trim();
-    if (ko && val) ns.catMapping[ko] = val;
-  });
-  dbSave(NK, ns);
-  toast('🗂 Notion 설정 저장됐어요!');
-}
-
-function renderNotionCatMap() {
-  const ns = getNotion();
-  const div = document.getElementById('st-notion-catmap');
-  if (!div) return;
-  div.innerHTML = RCATS.map(c => {
-    const mapped = (ns.catMapping || {})[c.ko] || c.ko;
-    return `<div class="notion-cat-row sf" data-ko="${c.ko}" style="display:flex;gap:5px;align-items:center;margin-bottom:5px;">
-      <span style="font-size:11px;flex:1;opacity:.8;">${c.ko}</span>
-      <input style="flex:1.5;padding:5px 7px;border-radius:5px;border:1.5px solid var(--border);font-size:11px;outline:none;" value="${mapped}" placeholder="${c.ko}">
-    </div>`;
-  }).join('');
-}
-
-function extractDbId(link) {
-  const m = link.match(/([a-f0-9]{32})/i);
-  return m ? m[1] : null;
-}
-
-function parseNotionLevel(name) {
-  if (!name) return 'developing';
-  if (name.includes('우수')) return 'excellent';
-  if (name.includes('성장')) return 'developing';
-  if (name.includes('노력')) return 'needs';
-  return 'developing';
-}
-
-function getRichText(prop) {
-  if (!prop) return '';
-  if (prop.rich_text) return prop.rich_text.map(r => r.plain_text).join('');
-  if (prop.title) return prop.title.map(r => r.plain_text).join('');
-  return '';
-}
-
-function parseNotionComment(text) {
-  if (!text) return { str: '', dev: '', par: '' };
-  const strMatch = text.match(/1\s*[.\)]\s*강점[^:：\n]*[:：]?\s*([\s\S]*?)(?=2\s*[.\)]|$)/);
-  const devMatch = text.match(/2\s*[.\)]\s*약점[^:：\n]*[:：]?\s*([\s\S]*?)(?=3\s*[.\)]|$)/);
-  const parMatch = text.match(/3\s*[.\)]\s*당부[^:：\n]*[:：]?\s*([\s\S]*?)$/);
-  return {
-    str: strMatch ? strMatch[1].trim() : '',
-    dev: devMatch ? devMatch[1].trim() : '',
-    par: parMatch ? parMatch[1].trim() : text
-  };
-}
-
-async function notionLoadStudent() {
-  const ns = getNotion();
-  if (!ns.token || !ns.dbLink) {
-    toast('⚠️ 설정에서 Notion 토큰과 DB 링크를 입력하세요');
-    toggleSettings(); return;
-  }
-  const studentName = document.getElementById('r-stu').value.trim();
-  if (!studentName) { toast('⚠️ 학생 이름을 먼저 입력하세요'); return; }
-  const dbId = extractDbId(ns.dbLink);
-  if (!dbId) { toast('⚠️ DB 링크 형식이 맞지 않아요'); return; }
-
-  const btn = document.getElementById('notion-load-btn');
-  btn.disabled = true; btn.textContent = '⏳ 불러오는 중...';
-
-  try {
-    const res = await fetch('/api/notion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: ns.token, dbId, studentName, nameCol: ns.nameCol || '학생 이름' })
-    });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    if (!data.results || !data.results.length) {
-      toast(`"${studentName}" 을 Notion에서 찾을 수 없어요`); return;
-    }
-
-    const props = data.results[0].properties;
-    const catMap = ns.catMapping || {};
-    const sandyId = ns.sandyId || 'Sandy';
-
-    RCATS.forEach((cat, i) => {
-      const colName = catMap[cat.ko] || cat.ko;
-      const prop = props[colName];
-      if (!prop) return;
-      const values = prop.multi_select || prop.select ? (prop.multi_select || [prop.select]) : [];
-      const filtered = values.filter(Boolean);
-      let sandyLevel = null;
-      filtered.forEach(v => {
-        const level = parseNotionLevel(v.name);
-        if (v.name.includes(sandyId)) sandyLevel = level;   // Sandy = 한국T
-      });
-      if (sandyLevel) RCATS[i].level = sandyLevel;
-    });
-    renderScoreRows();
-
-    const sandyText = getRichText(props[ns.sandyComment || 'Sandy T Comments']);
-
-    if (sandyText) {
-      const sandyP = parseNotionComment(sandyText);
-      document.getElementById('d-str').value = sandyP.str || '';
-      document.getElementById('d-dev').value = sandyP.dev || '';
-      document.getElementById('d-par').value = sandyP.par || '';
-      toast('📥 Notion 로드 완료! Claude가 변환 중...');
-      await aiGenerate();
-    } else {
-      toast('✅ 점수 자동 입력됐어요!');
-    }
-  } catch(e) {
-    console.error(e);
-    toast('❌ 오류: ' + e.message);
-  } finally {
-    btn.disabled = false; btn.textContent = '📥 Notion에서 불러오기';
-  }
-}
 document.addEventListener('click', e => {
   if (!e.target.closest('#settings-panel') && !e.target.closest('[onclick*="toggleSettings"]'))
     document.getElementById('settings-panel').classList.remove('open');

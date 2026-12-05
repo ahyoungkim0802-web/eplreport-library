@@ -814,7 +814,7 @@ function editPreview() {
   if (!pvKey) return;
   const data = dbLoad(pvKey); if (!data) return;
   document.getElementById('r-acad').value = data.academy||'';
-  document.getElementById('r-course').value = data.course||'';
+  document.getElementById('r-course').value = data.course || (getAcad()||{}).course || '';
   document.getElementById('r-stu').value = data.studentName||'';
   document.getElementById('r-date').value = data.date||'';
   document.getElementById('r-str').value = data.str||'';
@@ -932,7 +932,7 @@ function buildRptHTML(data) {
   const ex = (data.extras||[]).map(e=>`<div class="pcard"><div class="pttl">${e.t}</div><p>${e.b}</p></div>`).join('');
   return `
     <div class="rh"><div><div class="ac">${data.academy||'EPL영어학원'}</div><div class="sub">학생 성취도 분석 리포트 · ${data.dateStr||''}</div></div><div class="rbadge">성적 분석 리포트</div></div>
-    <div class="rband"><div><div class="sn">${data.studentName} 학생</div><div class="sm">개인 맞춤 분석 리포트</div></div>${data.course?`<div class="rpill">${data.course}</div>`:''}</div>
+    <div class="rband"><div><div class="sn">${data.studentName} 학생</div><div class="sm">개인 맞춤 분석 리포트</div></div>${(data.course||(getAcad()||{}).course)?`<div class="rpill">${data.course||(getAcad()||{}).course}</div>`:''}</div>
     <div class="rbody">
       <div><div class="sec-ttl">📊 영역별 성취도 분석</div><div class="ach-grid"><div id="chartWrap"><canvas></canvas></div><div class="stbl">${rows}</div></div></div>
       ${data.str?`<div class="rcard green"><div class="cttl">${data.tS||'✅ 강점'}</div><p>${data.str}</p></div>`:''}

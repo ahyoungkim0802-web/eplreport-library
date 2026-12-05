@@ -279,7 +279,7 @@ body:not(.is-admin) .admin-only{display:none!important;}
     <div class="fb-dot" id="fb-dot" title="Firebase 연결됨"></div>
     <span class="admin-badge admin-only">관리자</span>
     <button class="nbtn admin-only" onclick="toggleSettings()">⚙️ 설정</button>
-    <button class="nbtn" onclick="togglePwPanel()">🔑 비밀번호</button>
+    <button class="nbtn admin-only" onclick="togglePwPanel()">🔑 비밀번호</button>
     <button class="nbtn" onclick="doLogout()">🚪 로그아웃</button>
     <button class="nbtn" onclick="syncFromFirebase()">☁️ 동기화</button>
     <button class="nbtn" onclick="exportData()">📤 백업</button>
@@ -643,6 +643,7 @@ function applyAcad() {
 }
 
 function togglePwPanel() {
+  if (!isAdmin()) return;
   const p = document.getElementById('pw-panel');
   document.getElementById('pw-who').textContent = fbUser ? '로그인 계정: ' + (fbUser.email||'').replace(LOGIN_DOMAIN,'') : '';
   closeSettings();

@@ -71,6 +71,11 @@ body{font-family:'Noto Sans KR',sans-serif;background:#fff;color:var(--text);}
 .settings-panel{display:none;position:fixed;top:48px;right:0;width:300px;background:#fff;border-left:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0 0 0 12px;box-shadow:-4px 4px 20px rgba(0,0,0,0.1);z-index:400;padding:18px;max-height:calc(100vh - 56px);overflow-y:auto;}
 .settings-panel.open{display:block;}
 body:not(.is-admin) .admin-only{display:none!important;}
+.pt-badge{display:none;font-size:11px;font-weight:700;color:#1a2a55;background:#ffd76a;border-radius:10px;padding:3px 10px;white-space:nowrap;cursor:pointer;}
+.pt-badge.on{display:inline-block;}
+.pt-badge.low{background:#ff8f8f;color:#5a0d0d;}
+.pt-cost{display:none;margin-left:6px;font-size:11px;font-weight:700;background:rgba(0,0,0,0.25);border-radius:9px;padding:1px 7px;}
+body.has-lic .pt-cost{display:inline-block;}
 .admin-badge{font-size:11px;font-weight:700;color:#fff;background:#d63b3b;border-radius:10px;padding:2px 8px;}
 .settings-panel h3{font-size:14px;font-weight:700;color:var(--primary);margin-bottom:14px;}
 .sf{margin-bottom:11px;}
@@ -245,6 +250,13 @@ body:not(.is-admin) .admin-only{display:none!important;}
     </div>
     <button class="btn btn-p" style="width:100%;margin-top:6px;font-size:12px;" onclick="saveAiPrompt()">프롬프트 저장</button>
   </div>
+  <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
+    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">💳 포인트 이용코드</div>
+    <div class="sf"><label>이용코드 (License Key)</label><input id="st-lic-key" placeholder="EPL-XXXX-XXXX-XXXX" autocomplete="off"></div>
+    <div class="sf"><label>포인트 서버 주소</label><input id="st-lic-url" placeholder="https://....workers.dev" autocomplete="off"></div>
+    <div id="st-lic-msg" style="font-size:11px;color:var(--muted);min-height:16px;margin-bottom:4px;">AI로 다듬기 1회 = 100 P · 직접 수정과 인쇄 = 0 P</div>
+    <button class="btn btn-p" style="width:100%;font-size:12px;" onclick="saveLicense()">이용코드 저장 · 잔액 확인</button>
+  </div>
   <button class="mcanel" style="width:100%;margin-top:8px;text-align:center;" onclick="closeSettings()">닫기</button>
 </div>
 
@@ -276,6 +288,7 @@ body:not(.is-admin) .admin-only{display:none!important;}
   <div class="nav-tab active" id="ntab-students" onclick="gotoPage('students')">👤 학생 기록</div>
   <div class="nav-tab" id="ntab-report" onclick="gotoPage('report')">📄 리포트 생성</div>
   <div class="nav-right">
+    <span class="pt-badge" id="pt-badge" title="눌러서 잔액 새로고침" onclick="refreshPoints(false)">남은 포인트: – P</span>
     <div class="fb-dot" id="fb-dot" title="Firebase 연결됨"></div>
     <span class="admin-badge admin-only">관리자</span>
     <button class="nbtn admin-only" onclick="toggleSettings()">⚙️ 설정</button>
@@ -387,7 +400,7 @@ body:not(.is-admin) .admin-only{display:none!important;}
 {"strengths":"내용","dev":"내용","parent":"내용"}</textarea>
         </div>
 
-        <button class="rbtn-ai" id="ai-btn" onclick="aiGenerate()">✨ AI로 다듬기</button>
+        <button class="rbtn-ai" id="ai-btn" onclick="aiGenerate()">✨ AI로 다듬기<span class="pt-cost">-100 P</span></button>
 
         <div style="display:none">
           <input class="api-inp" id="api-key" type="password" value="">
@@ -496,6 +509,7 @@ function onAuth(user) {
     document.getElementById('lg-pw').value = '';
     applyAcad();
     loadAiPrompt();
+    applyLic(); refreshPoints(true);
     syncFromFirebase(true);
   } else {
     ov.classList.add('open');
@@ -586,6 +600,10 @@ async function syncFromFirebase(silent) {
     const asnap=await get(ref(fbDb,key+'/academy'));
     if(asnap.exists()){const fa=asnap.val(), la=getAcad()||{};
       if(fa&&fa.name&&['name','phone','course'].some(f=>(fa[f]||'')!==(la[f]||''))){localStorage.setItem(AK,JSON.stringify(fa));applyAcad();}}
+    // 관리자가 넣은 포인트 이용코드를 모든 기기에 반영
+    const lsnap=await get(ref(fbDb,key+'/license'));
+    if(lsnap.exists()){const fl=lsnap.val()||{}, ll=getLic()||{};
+      if((fl.key||'')!==(ll.key||'')||(fl.url||'')!==(ll.url||'')){localStorage.setItem(LK,JSON.stringify({key:fl.key||'',url:fl.url||''}));applyLic();refreshPoints(true);}}
     renderStuList('');
     if(!silent) toast('☁️ 동기화 완료! ↑'+uploaded+' ↓'+downloaded);
   } catch(e) { if(!silent)toast('❌ 동기화 실패: '+e.message); }
@@ -629,10 +647,66 @@ const LVS = [
 function getLv(v) { return LVS.find(l=>l.value===v)||LVS[0]; }
 
 // ═══ TOAST ═══
-function toast(msg) {
+let _toastT = null;
+function toast(msg, ms) {
   const el = document.getElementById('toast');
   el.textContent = msg; el.classList.add('show');
-  setTimeout(()=>el.classList.remove('show'), 2200);
+  clearTimeout(_toastT);
+  _toastT = setTimeout(()=>el.classList.remove('show'), ms||2200);
+}
+
+// ═══ POINTS (이용코드 · 포인트) ═══
+// 이용코드가 설정된 경우에만 포인트 서버를 거치고, 없으면 예전 방식 그대로 동작한다.
+const LK = 'epl_lic';
+const AI_COST = { text: 100, photo: 400 };                 // 표시용. 실제 차감은 서버가 정한다.
+const AI_BTN_LABEL = '✨ AI로 다듬기<span class="pt-cost">-' + AI_COST.text + ' P</span>';
+const LEGACY_AI_URL = 'https://bitter-leaf-eb4d.ahyoungkim0802.workers.dev';
+let _points = null;                                        // 서버에서 받은 최신 잔액 (모르면 null)
+function fmtP(n) { return Number(n).toLocaleString('ko-KR') + ' P'; }
+function getLic() { const l = dbLoad(LK); return (l && l.key && l.url) ? l : null; }
+function licUrl(path) { const l = getLic(); return l ? l.url.replace(/\/+$/, '') + (path||'') : ''; }
+function applyLic() {
+  const on = !!getLic();
+  document.body.classList.toggle('has-lic', on);
+  document.getElementById('pt-badge').classList.toggle('on', on);
+  if (!on) _points = null;
+  showPoints();
+}
+function showPoints() {
+  const b = document.getElementById('pt-badge');
+  b.textContent = '남은 포인트: ' + (_points === null ? '– P' : fmtP(_points));
+  b.classList.toggle('low', _points !== null && _points < AI_COST.text);
+}
+async function refreshPoints(silent) {
+  if (!getLic()) return null;
+  try {
+    const res = await fetch(licUrl('/balance'), { headers: { 'X-License-Key': getLic().key } });
+    const d = await res.json();
+    if (!res.ok || d.error) throw new Error((d.error && d.error.message) || '잔액을 확인할 수 없습니다.');
+    _points = d.points; showPoints();
+    if (!silent) toast('남은 포인트: ' + fmtP(_points));
+    return d;
+  } catch (e) {
+    _points = null; showPoints();
+    if (!silent) toast('❌ ' + e.message, 3500);
+    return null;
+  }
+}
+async function saveLicense() {
+  if (!isAdmin()) return;
+  const key = document.getElementById('st-lic-key').value.trim().toUpperCase();
+  const url = document.getElementById('st-lic-url').value.trim();
+  const msg = document.getElementById('st-lic-msg');
+  if (!key && !url) {                                      // 둘 다 비우면 포인트 기능을 끈다
+    localStorage.removeItem(LK); fbSave('license', { key:'', url:'' }); applyLic();
+    msg.textContent = '이용코드를 지웠습니다. 포인트 기능이 꺼졌습니다.'; return;
+  }
+  if (!key || !/^https:\/\//.test(url)) { msg.textContent = '이용코드와 https:// 로 시작하는 서버 주소를 모두 넣어 주세요.'; return; }
+  dbSave(LK, { key, url }); applyLic();
+  msg.textContent = '확인 중...';
+  const d = await refreshPoints(true);
+  if (d) { fbSave('license', { key, url }); msg.textContent = '확인됨 · 남은 포인트 ' + fmtP(d.points); toast('이용코드 저장됐어요!'); }
+  else   { localStorage.removeItem(LK); applyLic(); msg.textContent = '이용코드 또는 서버 주소를 확인할 수 없습니다. 저장하지 않았습니다.'; }
 }
 
 // ═══ ACADEMY ═══
@@ -662,6 +736,9 @@ function toggleSettings() {
     document.getElementById('st-name').value = a.name||'';
     document.getElementById('st-phone').value = a.phone||'';
     document.getElementById('st-course').value = a.course||'';
+    const lc = getLic()||{};
+    document.getElementById('st-lic-key').value = lc.key||'';
+    document.getElementById('st-lic-url').value = lc.url||'';
     loadAiPrompt();
   }
   p.classList.toggle('open');
@@ -1120,20 +1197,32 @@ async function aiGenerate() {
   const cond    = document.getElementById('ai-cond').value.trim() || 'EPL영어학원 내부 리포트 작성 지침에 따라 작성';
   const sysPrmpt = document.getElementById('st-ai-sys').value.trim() || document.getElementById('ai-sys').value.trim();
 
+  const lic = getLic();
+  if (lic && _points !== null && _points < AI_COST.text) {
+    alert('포인트가 부족합니다.\n\n필요: ' + fmtP(AI_COST.text) + '\n남은 포인트: ' + fmtP(_points) + '\n\n충전 또는 구독 갱신 후 이용해 주세요.\n(직접 수정과 인쇄는 포인트 없이 계속 쓸 수 있습니다.)');
+    return;
+  }
+
   const btn = document.getElementById('ai-btn');
   btn.disabled=true; btn.innerHTML='<span class="spin"></span> 작성 중...';
 
   const userMsg = `학생: ${student}\n과정: ${course}\n조건: ${cond}\n\n[선생님 메모]\n강점: ${dS||'없음'}\n보완: ${dD||'없음'}\n학부모: ${dP||'없음'}\n\n중요: 반드시 한국어로 작성하세요.\n\n위 메모를 바탕으로 다음 JSON 형식으로만 응답하세요:\n{"strengths":"내용","dev":"내용","parent":"내용"}`;
 
   try {
-    const WORKER_URL='https://bitter-leaf-eb4d.ahyoungkim0802.workers.dev';
+    const WORKER_URL = lic ? licUrl('') : LEGACY_AI_URL;
     const res = await fetch(WORKER_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: lic ? { 'Content-Type': 'application/json', 'X-License-Key': lic.key } : { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model:'claude-haiku-4-5-20251001', max_tokens:2000, system: sysPrmpt, messages:[{role:'user',content:userMsg}] })
     });
 
     const result = await res.json();
+    const pt = result._points || null;
+    if (pt && typeof pt.remaining === 'number') { _points = pt.remaining; showPoints(); }
+    if (result.error && ['insufficient_points','invalid_license','license_required'].includes(result.error.type)) {
+      alert(result.error.message + '\n\n(직접 수정과 인쇄는 포인트 없이 계속 쓸 수 있습니다.)');
+      throw new Error('Claude: ' + result.error.message);
+    }
     if (result.error) { alert('Claude 오류: '+(result.error.message||result.error)); throw new Error(result.error.message||result.error); }
     if (result.error) throw new Error(result.error);
 
@@ -1151,7 +1240,8 @@ async function aiGenerate() {
     if (parsed.dev)       document.getElementById('r-dev').value = parsed.dev;
     if (parsed.parent)    document.getElementById('r-par').value = parsed.parent;
 
-    toast('✨ Claude 작성 완료! 아래 최종 내용을 확인하세요');
+    if (pt) toast('✨ 작성 완료 · 이번 차감 ' + fmtP(pt.charged) + ' · 남은 포인트 ' + fmtP(pt.remaining), 4500);
+    else toast('✨ Claude 작성 완료! 아래 최종 내용을 확인하세요');
     document.getElementById('r-str').scrollIntoView({behavior:'smooth'});
 
   } catch(e) {
@@ -1161,7 +1251,7 @@ async function aiGenerate() {
     else if(!e.message.includes('Claude'))
       alert('오류: '+e.message);
   } finally {
-    btn.disabled=false; btn.innerHTML='✨ AI로 다듬기';
+    btn.disabled=false; btn.innerHTML=AI_BTN_LABEL;
   }
 }
 

@@ -7,7 +7,7 @@
  *
  * 필요한 설정 (Cloudflare 대시보드 → Worker → Settings)
  *  - KV 바인딩        : 변수 이름 LICENSES
- *  - Secret           : ANTHROPIC_API_KEY  (Anthropic API 키)
+ *  - Secret           : ANTHROPIC_API_KEY  (Anthropic API 키. CLAUDE_API_KEY 이름도 인식)
  *  - Secret           : ADMIN_SECRET       (이용코드 발급용 관리자 비밀번호, 직접 정함)
  *  - 변수(선택)       : REQUIRE_LICENSE = "true" 로 두면 이용코드 없는 호출을 모두 막는다.
  *                       비워 두면 이용코드 없는 호출은 예전처럼 차감 없이 통과한다. (전환 기간용)
@@ -73,6 +73,52 @@ function isAdmin(req, env) {
   const given = req.headers.get('X-Admin-Secret') || '';
   return !!env.ADMIN_SECRET && given === env.ADMIN_SECRET;
 }
+
+// ───────── 관리자 화면 (브라우저에서 <Worker 주소>/admin 으로 연다) ─────────
+const ADMIN_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EPL 포인트 관리</title><style>
+body{font-family:-apple-system,'Pretendard','Malgun Gothic',sans-serif;background:#f4f2ee;color:#23262d;margin:0;padding:28px 16px}
+.box{max-width:760px;margin:0 auto 16px;background:#fff;border:1px solid #e2ded6;border-radius:10px;padding:18px 20px}
+h1{font-size:20px;margin:0 auto 16px;max-width:760px;color:#1b2a47}h2{font-size:14px;margin:0 0 10px;color:#1b2a47}
+label{display:block;font-size:12px;color:#77736b;margin:8px 0 3px}
+input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #e2ded6;border-radius:7px;font-size:14px}
+button{margin-top:12px;padding:10px 16px;border:0;border-radius:7px;background:#1b2a47;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.row{display:flex;gap:10px}.row>div{flex:1;min-width:0}
+#out{font-size:14px;min-height:20px;white-space:pre-wrap;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid #eee}
+td.k{font-family:monospace}.off{color:#b4443c}
+</style></head><body>
+<h1>EPL 포인트 관리</h1>
+<div class="box"><h2>관리자 비밀번호</h2><input id="sec" type="password" placeholder="ADMIN_SECRET" autocomplete="off"></div>
+<div class="box"><h2>이용코드 발급</h2>
+<div class="row"><div><label>학원 이름</label><input id="name"></div><div><label>지급 포인트</label><input id="pts" type="number" value="100000"></div></div>
+<button onclick="issue()">발급</button></div>
+<div class="box"><h2>충전 · 정지</h2>
+<div class="row"><div><label>이용코드</label><input id="tkey" placeholder="EPL-XXXX-XXXX-XXXX"></div><div><label>더할 포인트</label><input id="tpts" type="number" value="100000"></div></div>
+<button onclick="topup('add')">포인트 더하기</button> <button onclick="topup('set')">이 값으로 맞추기</button> <button onclick="setActive(false)">이용 정지</button> <button onclick="setActive(true)">정지 해제</button></div>
+<div class="box"><h2>결과</h2><div id="out">–</div></div>
+<div class="box"><h2>이용코드 목록</h2><button style="margin:0 0 10px" onclick="list()">목록 새로고침</button>
+<table><thead><tr><th>학원</th><th>이용코드</th><th>남은 포인트</th><th>사용</th><th>상태</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script>
+const $=id=>document.getElementById(id);
+async function call(path,method,body){
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-Admin-Secret':$('sec').value},body:body?JSON.stringify(body):undefined});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.error){$('out').textContent='오류: '+((d.error&&d.error.message)||r.status);return null}
+  return d;
+}
+const fmt=n=>Number(n||0).toLocaleString('ko-KR')+' P';
+async function issue(){const d=await call('/admin/issue','POST',{name:$('name').value,points:+$('pts').value});
+  if(d){$('out').textContent='발급 완료\\n학원: '+d.name+'\\n이용코드: '+d.key+'\\n포인트: '+fmt(d.points);$('tkey').value=d.key;list()}}
+async function topup(mode){const d=await call('/admin/topup','POST',{key:$('tkey').value,points:+$('tpts').value,mode});
+  if(d){$('out').textContent='처리 완료\\n이용코드: '+d.key+'\\n남은 포인트: '+fmt(d.points);list()}}
+async function setActive(on){const d=await call('/admin/topup','POST',{key:$('tkey').value,points:0,mode:'add',active:on});
+  if(d){$('out').textContent=(on?'정지 해제':'이용 정지')+' 완료\\n이용코드: '+d.key;list()}}
+async function list(){const d=await call('/admin/list','GET');if(!d)return;const tb=$('rows');tb.textContent='';
+  d.licenses.forEach(l=>{const tr=document.createElement('tr');
+    [[l.name||''],[l.key,'k'],[fmt(l.points)],[fmt(l.used)],[l.active===false?'정지':'사용 중',l.active===false?'off':'']].forEach(([t,c])=>{const td=document.createElement('td');td.textContent=t;if(c)td.className=c;tr.appendChild(td)});
+    tb.appendChild(tr)})}
+</script></body></html>`;
 
 // ───────── 관리자: 이용코드 발급 / 충전 / 목록 ─────────
 async function handleAdmin(req, env, path) {
@@ -153,7 +199,7 @@ async function handleAI(req, env) {
 
   const upstream = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify(body),
   });
   const data = await upstream.json().catch(() => ({ error: { type: 'upstream', message: 'AI 서버 응답을 읽지 못했습니다.' } }));
@@ -179,6 +225,7 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
     try {
+      if (path === '/admin' && req.method === 'GET') return new Response(ADMIN_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       if (path.startsWith('/admin/')) return await handleAdmin(req, env, path);
       if (path === '/balance' && req.method === 'GET') return await handleBalance(req, env);
       if (req.method === 'POST') return await handleAI(req, env);

@@ -19,7 +19,7 @@
 
 1. Workers & Pages → Create → Worker 를 만들고 이름을 정합니다. (예: `epl-points`)
 2. 코드 편집 화면에 `points-proxy.js` 내용을 통째로 붙여 넣고 Deploy 합니다.
-3. Storage & Databases → KV → Create 로 KV를 하나 만듭니다. (예: `epl-licenses`)
+3. KV 저장소 `epl-licenses` 는 이미 만들어져 있습니다.
 4. Worker → Settings → Bindings → Add → KV namespace
    - Variable name: `LICENSES`
    - KV namespace: 3번에서 만든 것
@@ -30,33 +30,12 @@
    - (선택) Text `REQUIRE_LICENSE` : `true` — 이용코드 없는 호출을 모두 막습니다.
 6. Worker 주소(`https://epl-points.<계정>.workers.dev`)를 적어 둡니다.
 
-## 이용코드 발급 (터미널)
+## 이용코드 발급 · 충전 (브라우저)
 
-```
-curl -X POST https://<Worker 주소>/admin/issue \
-  -H "Content-Type: application/json" \
-  -H "X-Admin-Secret: <관리자 비밀번호>" \
-  -d '{"name":"학원 이름"}'
-```
-
-응답의 `key` 값(`EPL-XXXX-XXXX-XXXX`)이 이용코드입니다. 100,000 P로 발급됩니다.
-
-## 충전 · 조회
-
-```
-# 100,000 P 더하기 (월 구독 갱신)
-curl -X POST https://<Worker 주소>/admin/topup -H "Content-Type: application/json" \
-  -H "X-Admin-Secret: <관리자 비밀번호>" -d '{"key":"EPL-XXXX-XXXX-XXXX","points":100000}'
-
-# 잔액을 특정 값으로 맞추기
-... -d '{"key":"EPL-XXXX-XXXX-XXXX","points":100000,"mode":"set"}'
-
-# 이용 정지
-... -d '{"key":"EPL-XXXX-XXXX-XXXX","points":0,"active":false}'
-
-# 전체 목록
-curl https://<Worker 주소>/admin/list -H "X-Admin-Secret: <관리자 비밀번호>"
-```
+브라우저에서 `https://<Worker 주소>/admin` 을 엽니다.
+관리자 비밀번호(ADMIN_SECRET)를 넣고, 학원 이름을 적은 뒤 "발급"을 누르면
+이용코드(`EPL-XXXX-XXXX-XXXX`)가 100,000 P로 만들어집니다.
+같은 화면에서 충전, 이용 정지, 전체 목록 조회를 할 수 있습니다.
 
 ## 리포트 도구에 연결
 

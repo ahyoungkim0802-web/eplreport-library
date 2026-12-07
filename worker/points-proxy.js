@@ -15,18 +15,21 @@
  */
 
 const DEFAULT_POINTS = 100000;          // 기본 지급 포인트 (월 39,000원 요금제)
-const MAX_TOKENS_CAP = 4000;
+const MAX_TOKENS_CAP = 8192;
 
-// 기능별 차감 포인트: 모델 이름으로 구분한다.
-const PRICE_TABLE = [
-  { match: /sonnet/i, cost: 400, label: 'AI 사진 변환' },
-  { match: /haiku/i,  cost: 100, label: 'AI 텍스트 변환' },
-];
+// 기능별 차감 포인트. 화면에서 보낸 값을 믿지 않고, 서버가 모델과 max_tokens(출력 한도)로 정한다.
+//   haiku · max_tokens 2000 이하   → 100 P  (월말 리포트 AI 텍스트 변환)
+//   haiku · max_tokens 4096 이하   → 200 P  (워크시트 간단 생성)
+//   haiku · max_tokens 4097 이상   → 400 P  (워크시트 풀세트 생성)
+//   sonnet                         → 400 P  (AI 사진 변환)
 const ALLOWED_MODELS = /^claude-(haiku-4-5|sonnet-4-6)/i;
 
-function priceFor(model) {
-  const row = PRICE_TABLE.find(r => r.match.test(model || ''));
-  return row ? row.cost : 400;
+function priceFor(model, maxTokens) {
+  if (/sonnet/i.test(model || '')) return 400;
+  const mt = Number(maxTokens) || 1024;
+  if (mt <= 2000) return 100;
+  if (mt <= 4096) return 200;
+  return 400;
 }
 
 function corsHeaders(req, env) {
@@ -168,7 +171,7 @@ async function handleBalance(req, env) {
   const key = req.headers.get('X-License-Key');
   const lic = await getLicense(env, key);
   if (!lic || lic.active === false) return json(req, env, 401, { error: { type: 'invalid_license', message: '이용코드를 확인할 수 없습니다.' } });
-  return json(req, env, 200, { points: lic.points, name: lic.name || '', prices: { text: 100, photo: 400 } });
+  return json(req, env, 200, { points: lic.points, name: lic.name || '', prices: { text: 100, quick: 200, full: 400, photo: 400 } });
 }
 
 // ───────── AI 호출 (차감 포함) ─────────
@@ -184,7 +187,8 @@ async function handleAI(req, env) {
     lic = await getLicense(env, key);
     if (!lic || lic.active === false) return json(req, env, 401, { error: { type: 'invalid_license', message: '이용코드를 확인할 수 없습니다. 설정에서 이용코드를 다시 확인해 주세요.' } });
     if (!ALLOWED_MODELS.test(body.model || '')) return json(req, env, 400, { error: { type: 'bad_model', message: '허용되지 않은 모델입니다.' } });
-    cost = priceFor(body.model);
+    if (body.max_tokens > MAX_TOKENS_CAP) body.max_tokens = MAX_TOKENS_CAP;
+    cost = priceFor(body.model, body.max_tokens);
     if (lic.points < cost) {
       return json(req, env, 402, {
         error: { type: 'insufficient_points', message: `포인트가 부족합니다. (필요 ${cost} P, 남은 포인트 ${lic.points} P) 충전 또는 구독 갱신 후 이용해 주세요.` },

@@ -14,10 +14,11 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css" rel="stylesheet">
 <style>
-/* 선생님 화면: 밝은 남색 HUD. 원장님 화면(body.boss): 어두운 원장실, 금색 포인트. */
+/* 선생님 화면: 밝은 바탕에 남색 머리띠. 원장님 화면(body.boss): 흰 바탕에 금색 머리띠. */
 :root{color-scheme:light;--bg:#e6e9f4;--card:#ffffff;--ink:#1c2548;--mute:#5a6386;--line:#b7bfd9;--main:#27356b;--on-main:#f4f6ff;--accent:#8a6410;--pop:#f2c14e;--urgent:#c2412d;--ok:#2a7a57;--shade:#1c2548;
 --display:"Galmuri11","IBM Plex Sans KR",monospace;--body:"IBM Plex Sans KR","Pretendard",system-ui,sans-serif}
-body.boss{color-scheme:dark;--bg:#15131c;--card:#221f2d;--ink:#f3efe4;--mute:#a59fb4;--line:#4a4560;--main:#f2c14e;--on-main:#1b1724;--accent:#f2c14e;--pop:#f2c14e;--urgent:#ff8f78;--ok:#7fd3a8;--shade:#05040a}
+body.boss{--bg:#ffffff;--card:#ffffff;--ink:#1c2548;--mute:#5a6386;--line:#cfd4e6;--main:#f2c14e;--on-main:#1c2548;--accent:#8a6410;--pop:#27356b}
+body.boss input[type=text],body.boss textarea,body.boss .ai{background:#f6f4ec}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--body);-webkit-text-size-adjust:100%}
 button,input,textarea{font:inherit;color:inherit}
@@ -99,6 +100,11 @@ h2{font:700 16px/1.3 var(--display);margin:6px 0 0}
 .reply{border-top:2px solid var(--line);padding-top:10px;font-size:15px}
 .reply b{display:block;font:700 12px var(--display);color:var(--accent);margin-bottom:2px}
 .empty{color:var(--mute);font:400 14px var(--display);padding:24px 0;text-align:center}
+.av{flex:none;width:30px}.av svg{display:block;width:100%;height:auto}
+.avpick{display:flex;gap:8px;flex-wrap:wrap}
+.avpick button{border:2px solid var(--shade);background:var(--card);padding:4px;width:58px;cursor:pointer;box-shadow:2px 2px 0 var(--shade);border-radius:0}
+.avpick button svg{display:block;width:100%;height:auto}
+.avpick button[aria-pressed="true"]{background:var(--pop)}
 .login{max-width:380px;margin:8vh auto 0;align-items:stretch}
 .login .hero{width:96px;margin:0 auto}
 .foot{font:400 12px var(--display);color:var(--mute);text-align:center}
@@ -137,6 +143,7 @@ h2{font:700 16px/1.3 var(--display);margin:6px 0 0}
   <section id="viewTeacher" hidden style="display:flex;flex-direction:column;gap:18px">
     <form class="form" id="form">
       <div class="field"><label for="fName">이름</label><input type="text" id="fName" maxlength="20" placeholder="예: 김민지" autocomplete="off"></div>
+      <div class="field"><span>내 아바타</span><div class="avpick" id="avPick"></div></div>
       <div class="field"><span>지점</span><div class="opts">
         <label><input type="radio" name="branch" id="b1" value="동백 1관" checked><span>동백 1관</span></label>
         <label><input type="radio" name="branch" id="b2" value="백현 2관"><span>백현 2관</span></label></div></div>
@@ -205,6 +212,17 @@ function hero(crown){const rows=(crown?CROWN:BLANK).concat(SPRITE);let s="";
   rows.forEach((r,y)=>{for(let x=0;x<r.length;x++){const c=PAL[r[x]];if(c)s+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+c+'"/>';}});
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 '+rows.length+'" shape-rendering="crispEdges" role="img" aria-label="부탁이">'+s+"</svg>";}
 
+/* 아바타: 선생님은 넷 중에 고르고, 원장님은 왕관을 쓴다 */
+const AV=[{hair:"#5a3a22",cloth:"#27356b",long:1},{hair:"#1c1c28",cloth:"#2a7a57",long:0},{hair:"#1c1c28",cloth:"#c2412d",long:1},{hair:"#8a5a2b",cloth:"#6b4fa0",long:0}];
+const BOSS_AV={hair:"#5a3a22",cloth:"#f2c14e",long:1};
+const FACE=["....hhhhhhhh....","...hhhhhhhhhh...","..hhhhhhhhhhhh..","..hhsssssssshh..","..hssssssssssh..","..hsessssssesh..","..hsessssssesh..","..LrsssmmsssrL..","..LLssssssssLL..","..LL.ssssss.LL..",".....cccccc.....","....cccccccc....","...cccwccwccc...","...cccccccccc...","....kk....kk...."];
+function avatar(a,crown){const pal={h:a.hair,L:a.long?a.hair:null,s:"#ffd9b8",e:"#1c2548",r:"#ff9d8a",m:"#c2412d",c:a.cloth,w:"#ffffff",k:"#1c2548",y:"#f2c14e"};
+  const rows=(crown?["....y..yy..y....","....yyyyyyyy...."]:[]).concat(FACE);let s="";
+  rows.forEach((r,y)=>{for(let x=0;x<r.length;x++){let ch=r[x];if(ch==="L"&&!a.long)ch=y-(crown?2:0)===7?"h":".";const c=pal[ch];if(c)s+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+c+'"/>';}});
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 '+rows.length+'" shape-rendering="crispEdges" role="img" aria-label="아바타">'+s+"</svg>";}
+let myAv=Math.min(AV.length-1,Math.max(0,parseInt(ls("please-av")||"0",10)||0));
+function drawAvPick(){$("avPick").replaceChildren(...AV.map((a,i)=>{const b=h("button",{type:"button","aria-pressed":i===myAv?"true":"false","aria-label":"아바타 "+(i+1),onclick:()=>{myAv=i;ls("please-av",String(i));drawAvPick();if(me&&!isBoss)$("hero").innerHTML=avatar(AV[myAv]);}});b.innerHTML=avatar(a);return b;}));}
+
 const app=initializeApp(FBCFG), db=getDatabase(app), auth=getAuth(app);
 let me=null,isBoss=false,items=new Map(),loaded=false,filter="todo",unsub=null,knownIds=null;
 let devId=ls("please-dev");if(!devId){devId="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);ls("please-dev",devId);}
@@ -213,7 +231,7 @@ const KIND={A:"초안 완성",B:"원장님 결정 필요",C:"내용 확인 필�
 function note(t){$("note").hidden=!t;$("note").textContent=t||"";}
 
 function allItems(){const out=[];items.forEach((x,id)=>{if(!x||typeof x!=="object")return;
-  out.push({id,key:id,name:String(x.name||"이름 없음"),branch:String(x.branch||""),deadline:String(x.deadline||""),body:String(x.body||""),createdAt:+x.createdAt||0,dev:String(x.dev||""),
+  out.push({id,key:id,av:Math.min(AV.length-1,Math.max(0,+x.av||0)),name:String(x.name||"이름 없음"),branch:String(x.branch||""),deadline:String(x.deadline||""),body:String(x.body||""),createdAt:+x.createdAt||0,dev:String(x.dev||""),
     status:x.status==="done"?"done":"new",reply:String(x.reply||""),aiReply:String(x.aiReply||""),aiKind:String(x.aiKind||""),aiType:String(x.aiType||""),aiSummary:String(x.aiSummary||""),aiTodo:String(x.aiTodo||""),aiDraft:String(x.aiDraft||"")});});
   out.sort((a,b)=>{const ra=dlRank(a.deadline),rb=dlRank(b.deadline);return ra<rb?-1:ra>rb?1:b.createdAt-a.createdAt;});return out;}
 const isMine=x=>x.dev===devId||(!!ls("please-name")&&x.name===ls("please-name"));
@@ -243,7 +261,8 @@ function mineCard(it){const done=it.status==="done";
 
 function bossCard(it){const done=it.status==="done",msg=h("div",{class:"msg",role:"status"});
   const ta=h("textarea",{id:"rp-"+it.id,placeholder:"선생님께 보낼 답변",maxlength:"4000","aria-label":it.name+" 선생님께 보낼 답변"});ta.style.minHeight="84px";if(it.reply)ta.value=it.reply;
-  const kids=[h("div",{class:"meta"},h("strong",{text:it.name}),it.branch?h("span",{class:"chip",text:it.branch}):null,dlChip(it),
+  const avEl=h("span",{class:"av"});avEl.innerHTML=avatar(AV[it.av]);
+  const kids=[h("div",{class:"meta"},avEl,h("strong",{text:it.name}),it.branch?h("span",{class:"chip",text:it.branch}):null,dlChip(it),
       it.aiType?h("span",{class:"chip gold",text:it.aiType}):null,it.aiReply?h("span",{class:"chip ok",text:"AI가 답함"}):null,h("time",{text:when(it.createdAt)})),
     h("p",{class:"body",text:it.body})];
   if(it.aiKind==="B"&&it.aiDraft)kids.push(h("div",{class:"ai"},
@@ -318,7 +337,7 @@ $("form").addEventListener("submit",async e=>{e.preventDefault();const msg=$("fM
   if(!body){msg.textContent="부탁할 내용을 적어 주세요.";$("fBody").focus();return;}
   const branch=(document.querySelector("input[name=branch]:checked")||{}).value||"",mode=(document.querySelector("input[name=dl]:checked")||{}).value,dl=mode==="asap"?"asap":mode==="date"?$("fDate").value:"";
   if(dl!=="asap"&&!DRE.test(dl)){msg.textContent="'최대한 빨리'를 누르거나 날짜를 골라 주세요.";return;}
-  const id="r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),item={body,name,branch,deadline:dl,createdAt:Date.now(),status:"new",dev:devId};
+  const id="r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),item={body,name,branch,deadline:dl,createdAt:Date.now(),status:"new",dev:devId,av:myAv};
   const btn=$("fSend");btn.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";ls("please-name",name);ls("please-branch",branch);
   try{await set(ref(db,ROOT+"/"+id),item);}catch(err){btn.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";return;}
   btn.disabled=false;$("fBody").value="";msg.className="msg ok";msg.textContent="보냈습니다. AI 비서가 확인하고 있습니다.";tried.add(id);
@@ -368,8 +387,8 @@ onAuthStateChanged(auth,user=>{me=user;if(unsub){unsub();unsub=null;}
   $("login").hidden=!!user;$("app").hidden=!user;if(!user){document.body.classList.remove("boss");document.title=APP_NAME;return;}
   $("lgPw").value="";isBoss=ADMIN_EMAILS.includes((user.email||"").toLowerCase());
   document.body.classList.toggle("boss",isBoss);$("viewBoss").hidden=!isBoss;$("viewTeacher").hidden=isBoss;
-  $("hero").innerHTML=hero(isBoss);$("ttl").textContent=isBoss?"원장실 · 받은 부탁":APP_NAME;if(!isBoss)document.title=APP_NAME;
-  document.querySelector('meta[name="theme-color"]').content=isBoss?"#15131c":"#27356b";
+  $("hero").innerHTML=isBoss?avatar(BOSS_AV,true):avatar(AV[myAv]);drawAvPick();$("ttl").textContent=isBoss?"원장실 · 받은 부탁":APP_NAME;if(!isBoss)document.title=APP_NAME;
+  document.querySelector('meta[name="theme-color"]').content=isBoss?"#f2c14e":"#27356b";
   const n=ls("please-name");if(n)$("fName").value=n;if(ls("please-branch")==="백현 2관")$("b2").checked=true;
   ntfState();note("");render();
   get(ref(db,ACAD+"/license")).then(s=>{const l=s.val();lic=l&&l.key&&l.url?l:null;}).catch(()=>{});

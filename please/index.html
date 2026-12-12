@@ -235,11 +235,12 @@ function msgs(x){const a=[];if(x.aiReply)a.push({by:"ai",text:String(x.aiReply),
   Object.values(x.thread||{}).forEach(m=>{if(m&&m.text)a.push({by:String(m.by||"t"),text:String(m.text),at:+m.at||0});});return a.sort((p,q)=>p.at-q.at);}
 function allItems(){const out=[];items.forEach((x,id)=>{if(!x||typeof x!=="object")return;const ms=msgs(x);
   out.push({id,key:id,av:Math.min(AV.length-1,Math.max(0,+x.av||0)),name:String(x.name||"이름 없음"),branch:String(x.branch||""),deadline:String(x.deadline||""),body:String(x.body||""),createdAt:+x.createdAt||0,dev:String(x.dev||""),
-    status:x.status==="done"?"done":"new",pending:!!x.pending,hasAi:!!x.aiReply,msgs:ms,last:ms.length?ms[ms.length-1].by:"",aiKind:String(x.aiKind||""),aiType:String(x.aiType||""),aiSummary:String(x.aiSummary||""),aiTodo:String(x.aiTodo||""),aiDraft:String(x.aiDraft||"")});});
+    status:x.status==="done"?"done":"new",pending:!!x.pending,edited:!!x.editedAt,hasAi:!!x.aiReply,msgs:ms,last:ms.length?ms[ms.length-1].by:"",aiKind:String(x.aiKind||""),aiType:String(x.aiType||""),aiSummary:String(x.aiSummary||""),aiTodo:String(x.aiTodo||""),aiDraft:String(x.aiDraft||"")});});
   out.sort((a,b)=>{const ra=dlRank(a.deadline),rb=dlRank(b.deadline);return ra<rb?-1:ra>rb?1:b.createdAt-a.createdAt;});return out;}
 const isMine=x=>x.dev===devId||(!!ls("please-name")&&x.name===ls("please-name"));
 const needAI=x=>x.status!=="done"&&(!x.aiKind||x.pending);
 const answered=x=>x.last==="ai"||x.last==="boss";
+const editSet=new Set();
 const mid=()=>"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function msgEl(m,boss){const lab=m.by==="ai"?"AI 비서 답변":m.by==="boss"?(boss?"내가 보낸 답변":"원장님 답변"):(boss?"선생님이 추가한 내용":"내가 추가한 내용");
   return h("div",{class:"reply"},h("b",{text:lab+" · "+when(m.at)}),h("div",{class:"body",text:m.text}));}
@@ -248,8 +249,8 @@ function msgEl(m,boss){const lab=m.by==="ai"?"AI 비서 답변":m.by==="boss"?(b
 const cache={inbox:new Map(),mine:new Map()};
 function sync(box,which,list,build,emptyText){const map=cache[which],seen=new Set(),act=document.activeElement;
   list.forEach((it,i)=>{const sig=JSON.stringify(it);let c=map.get(it.key);seen.add(it.key);
-    if(!c||(c.sig!==sig&&!(act!==document.body&&c.el.contains(act)))){const el=build(it);
-      if(c){const o=c.el.querySelector("textarea"),n=el.querySelector("textarea");if(o&&n&&o.value)n.value=o.value;c.el.replaceWith(el);}
+    if(!c||(c.sig!==sig&&!(act&&/^(TEXTAREA|INPUT)$/.test(act.tagName)&&c.el.contains(act)))){const el=build(it);
+      if(c){c.el.querySelectorAll("textarea").forEach(o=>{const n=o.id&&el.querySelector("#"+o.id);if(n&&o.value&&!o.dataset.fixed)n.value=o.value;});c.el.replaceWith(el);}
       c={el,sig};map.set(it.key,c);}
     if(box.children[i]!==c.el)box.insertBefore(c.el,box.children[i]||null);});
   map.forEach((c,k)=>{if(!seen.has(k)){c.el.remove();map.delete(k);}});
@@ -267,15 +268,28 @@ function mineCard(it){const done=it.status==="done",msg=h("div",{class:"msg",rol
     ta.value="";ta.blur();send.disabled=false;msg.className="msg ok";msg.textContent="보냈습니다. AI 비서가 확인하고 있습니다.";tried.add(it.id);
     try{const r=await askAI({...it,msgs:it.msgs.concat([m])});await applyAI({id:it.id,hasAi:it.hasAi},r);msg.textContent=r.kind==="B"?"원장님 결정이 필요해 원장님께 전달했습니다.":"AI 비서가 답변했습니다.";}
     catch(e){tried.delete(it.id);msg.textContent="보냈습니다. 원장님이 확인하면 답변이 표시됩니다.";}}});
+  const editing=editSet.has(it.id);let bodyEl,tools,armed=false;
+  if(editing){bodyEl=h("textarea",{id:"ed-"+it.id,maxlength:"2000","aria-label":"부탁 내용 고치기"});bodyEl.value=it.body;bodyEl.dataset.fixed="1";
+    tools=[h("button",{class:"btn ghost",type:"button",text:"고친 내용 저장",onclick:async e=>{const b=e.currentTarget,t=bodyEl.value.trim();
+        if(!t){msg.className="msg bad";msg.textContent="내용을 적어 주세요.";return;}
+        if(t===it.body){editSet.delete(it.id);render();return;}
+        b.disabled=true;try{await update(ref(db,ROOT+"/"+it.id),{body:t,editedAt:Date.now(),status:"new",pending:true});}catch(x){b.disabled=false;msg.className="msg bad";msg.textContent="저장하지 못했습니다. 다시 눌러 주세요.";return;}
+        editSet.delete(it.id);tried.add(it.id);render();
+        try{const r=await askAI({...it,body:t});await applyAI({id:it.id,hasAi:it.hasAi},r);}catch(x){tried.delete(it.id);}}}),
+      h("button",{class:"btn ghost",type:"button",text:"취소",onclick:()=>{editSet.delete(it.id);render();}})];}
+  else{bodyEl=h("p",{class:"body",text:it.body});
+    tools=[h("button",{class:"btn ghost",type:"button",text:"수정",onclick:()=>{editSet.add(it.id);render();const e=document.getElementById("ed-"+it.id);if(e)e.focus();}}),
+      h("button",{class:"btn ghost danger",type:"button",text:"삭제",onclick:e=>{const b=e.currentTarget;if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return;}
+        b.disabled=true;remove(ref(db,ROOT+"/"+it.id)).catch(()=>{b.disabled=false;msg.className="msg bad";msg.textContent="삭제하지 못했습니다.";});}})];}
   return h("article",{class:"card"+(done?" done":"")},
-    h("div",{class:"meta"},h("span",{class:"chip "+(answered(it)?"ok":"gold"),text:lab}),dlChip(it),h("time",{text:when(it.createdAt)})),
-    h("p",{class:"body",text:it.body}),it.msgs.map(m=>msgEl(m,false)),ta,h("div",{class:"row"},send),msg);}
+    h("div",{class:"meta"},h("span",{class:"chip "+(answered(it)?"ok":"gold"),text:lab}),dlChip(it),it.edited?h("span",{class:"chip",text:"수정됨"}):null,h("time",{text:when(it.createdAt)})),
+    bodyEl,h("div",{class:"row"},tools),it.msgs.map(m=>msgEl(m,false)),ta,h("div",{class:"row"},send),msg);}
 
 function bossCard(it){const done=it.status==="done",msg=h("div",{class:"msg",role:"status"});
   const ta=h("textarea",{id:"rp-"+it.id,placeholder:"선생님께 보낼 답변",maxlength:"4000","aria-label":it.name+" 선생님께 보낼 답변"});ta.style.minHeight="84px";
   const avEl=h("span",{class:"av"});avEl.innerHTML=avatar(AV[it.av]);
   const kids=[h("div",{class:"meta"},avEl,h("strong",{text:it.name}),it.branch?h("span",{class:"chip",text:it.branch}):null,dlChip(it),
-      it.aiType?h("span",{class:"chip gold",text:it.aiType}):null,it.msgs.some(m=>m.by==="ai")?h("span",{class:"chip ok",text:"AI가 답함"}):null,h("time",{text:when(it.createdAt)})),
+      it.aiType?h("span",{class:"chip gold",text:it.aiType}):null,it.msgs.some(m=>m.by==="ai")?h("span",{class:"chip ok",text:"AI가 답함"}):null,it.edited?h("span",{class:"chip",text:"수정됨"}):null,h("time",{text:when(it.createdAt)})),
     h("p",{class:"body",text:it.body})];
   it.msgs.forEach(m=>kids.push(msgEl(m,true)));
   if(!done&&it.aiKind==="B"&&it.aiDraft)kids.push(h("div",{class:"ai"},
@@ -312,7 +326,7 @@ function render(){if(!me)return;const all=allItems();let S,tot,dn,say;
   }else{const my=all.filter(isMine).sort((a,b)=>b.createdAt-a.createdAt);tot=my.length;dn=my.filter(answered).length;
     S=[["보낸 부탁",tot,0],["기다리는 중",tot-dn,0],["답변 도착",dn,0]];
     say=!loaded?"불러오는 중":tot-dn?"답변 기다리는 중 "+(tot-dn)+"건":"무엇을 부탁할까요?";
-    sync($("mine"),"mine",my,mineCard,"아직 보낸 부탁이 없습니다.");}
+    sync($("mine"),"mine",my.map(x=>({...x,editing:editSet.has(x.id)})),mineCard,"아직 보낸 부탁이 없습니다.");}
   S.forEach((v,i)=>{$("st"+(i+1)+"l").textContent=v[0];$("st"+(i+1)+"v").textContent=v[1];$("st"+(i+1)).className="stat"+(v[2]&&v[1]?" hot":"");});
   const pc=tot?Math.round(dn/tot*100):0;$("gb").style.width=pc+"%";$("gv").textContent=pc+"%";$("say").textContent=say;}
 

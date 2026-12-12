@@ -483,6 +483,7 @@ function start(boss){me=true;isBoss=!!boss;if(unsub){unsub();unsub=null;}
   $("whoF").hidden=FREE;$("nameF").hidden=!FREE;$("avF").hidden=!FREE;$("staffBox").hidden=FREE||!isBoss;
   if(unsubStaff){unsubStaff();unsubStaff=null;}
   if(!FREE)unsubStaff=onValue(ref(db,STAFF_PATH),sn=>{staff=staffFrom(sn.val());staffLoaded=true;drawWho();drawStaff();
+    const wq=new URLSearchParams(location.search).get("who"),wt=wq&&staff.find(t=>t.name===wq||wq.includes(t.name));if(wt&&!isBoss&&ls("please-name")!==wt.name)pickTeacher(wt,false);
     const cur=staff.find(t=>t.name===ls("please-name"));if(cur&&!isBoss){myAv=cur.av;$("hero").innerHTML=avatar(AV[myAv]);}},()=>{staff=staffFrom(null);drawWho();drawStaff();});
   const title=FREE&&freeMeta&&freeMeta.name?freeMeta.name+" 요청함":APP_NAME;
   $("hero").innerHTML=isBoss?avatar(BOSS_AV,true):avatar(AV[myAv]);drawAvPick();$("ttl").textContent=isBoss?"원장실 · 받은 부탁":title;if(!isBoss)document.title=title;

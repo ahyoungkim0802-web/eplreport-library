@@ -230,12 +230,19 @@ const TYPES=["자료 제작","수업·학생","학부모 응대","일정·근무
 const KIND={A:"초안 완성",B:"원장님 결정 필요",C:"내용 확인 필요"};
 function note(t){$("note").hidden=!t;$("note").textContent=t||"";}
 
-function allItems(){const out=[];items.forEach((x,id)=>{if(!x||typeof x!=="object")return;
+function msgs(x){const a=[];if(x.aiReply)a.push({by:"ai",text:String(x.aiReply),at:+x.aiAt||(+x.createdAt||0)+1});
+  if(x.reply)a.push({by:"boss",text:String(x.reply),at:+x.repliedAt||(+x.createdAt||0)+2});
+  Object.values(x.thread||{}).forEach(m=>{if(m&&m.text)a.push({by:String(m.by||"t"),text:String(m.text),at:+m.at||0});});return a.sort((p,q)=>p.at-q.at);}
+function allItems(){const out=[];items.forEach((x,id)=>{if(!x||typeof x!=="object")return;const ms=msgs(x);
   out.push({id,key:id,av:Math.min(AV.length-1,Math.max(0,+x.av||0)),name:String(x.name||"이름 없음"),branch:String(x.branch||""),deadline:String(x.deadline||""),body:String(x.body||""),createdAt:+x.createdAt||0,dev:String(x.dev||""),
-    status:x.status==="done"?"done":"new",reply:String(x.reply||""),aiReply:String(x.aiReply||""),aiKind:String(x.aiKind||""),aiType:String(x.aiType||""),aiSummary:String(x.aiSummary||""),aiTodo:String(x.aiTodo||""),aiDraft:String(x.aiDraft||"")});});
+    status:x.status==="done"?"done":"new",pending:!!x.pending,hasAi:!!x.aiReply,msgs:ms,last:ms.length?ms[ms.length-1].by:"",aiKind:String(x.aiKind||""),aiType:String(x.aiType||""),aiSummary:String(x.aiSummary||""),aiTodo:String(x.aiTodo||""),aiDraft:String(x.aiDraft||"")});});
   out.sort((a,b)=>{const ra=dlRank(a.deadline),rb=dlRank(b.deadline);return ra<rb?-1:ra>rb?1:b.createdAt-a.createdAt;});return out;}
 const isMine=x=>x.dev===devId||(!!ls("please-name")&&x.name===ls("please-name"));
-const needAI=x=>x.status!=="done"&&!x.aiKind;
+const needAI=x=>x.status!=="done"&&(!x.aiKind||x.pending);
+const answered=x=>x.last==="ai"||x.last==="boss";
+const mid=()=>"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+function msgEl(m,boss){const lab=m.by==="ai"?"AI 비서 답변":m.by==="boss"?(boss?"내가 보낸 답변":"원장님 답변"):(boss?"선생님이 추가한 내용":"내가 추가한 내용");
+  return h("div",{class:"reply"},h("b",{text:lab+" · "+when(m.at)}),h("div",{class:"body",text:m.text}));}
 
 /* 바뀐 카드만 다시 그리고, 입력 중인 카드는 그대로 둔다 */
 const cache={inbox:new Map(),mine:new Map()};
@@ -251,21 +258,27 @@ function sync(box,which,list,build,emptyText){const map=cache[which],seen=new Se
 
 const dlChip=it=>h("span",{class:"chip"+(it.status!=="done"&&dlLevel(it.deadline)===2?" urgent":""),text:dlLabel(it.deadline)});
 
-function mineCard(it){const done=it.status==="done";
-  const lab=it.reply?"원장님 답변 도착":it.aiReply?"AI 비서가 답변":it.aiKind==="B"?"원장님께 전달됨":"접수됨";
+function mineCard(it){const done=it.status==="done",msg=h("div",{class:"msg",role:"status"});
+  const lab=it.last==="boss"?"원장님 답변 도착":it.last==="ai"?"AI 비서가 답변":it.aiKind==="B"?"원장님께 전달됨":"접수됨";
+  const ta=h("textarea",{id:"fu-"+it.id,placeholder:"답하거나 더 알려 줄 내용을 적어 주세요.",maxlength:"2000","aria-label":"추가로 보낼 내용"});ta.style.minHeight="72px";
+  const send=h("button",{class:"btn ghost",type:"button",text:"추가로 보내기",onclick:async()=>{const t=ta.value.trim();if(!t){msg.className="msg bad";msg.textContent="내용을 적어 주세요.";return;}
+    send.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";const m={by:"t",text:t,at:Date.now()};
+    try{await update(ref(db,ROOT+"/"+it.id),{["thread/"+mid()]:m,status:"new",pending:true});}catch(e){send.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 다시 눌러 주세요.";return;}
+    ta.value="";ta.blur();send.disabled=false;msg.className="msg ok";msg.textContent="보냈습니다. AI 비서가 확인하고 있습니다.";tried.add(it.id);
+    try{const r=await askAI({...it,msgs:it.msgs.concat([m])});await applyAI({id:it.id,hasAi:it.hasAi},r);msg.textContent=r.kind==="B"?"원장님 결정이 필요해 원장님께 전달했습니다.":"AI 비서가 답변했습니다.";}
+    catch(e){tried.delete(it.id);msg.textContent="보냈습니다. 원장님이 확인하면 답변이 표시됩니다.";}}});
   return h("article",{class:"card"+(done?" done":"")},
-    h("div",{class:"meta"},h("span",{class:"chip "+(it.reply||it.aiReply?"ok":"gold"),text:lab}),dlChip(it),h("time",{text:when(it.createdAt)})),
-    h("p",{class:"body",text:it.body}),
-    it.aiReply?h("div",{class:"reply"},h("b",{text:"AI 비서 답변"}),h("div",{class:"body",text:it.aiReply})):null,
-    it.reply?h("div",{class:"reply"},h("b",{text:"원장님 답변"}),h("div",{class:"body",text:it.reply})):null);}
+    h("div",{class:"meta"},h("span",{class:"chip "+(answered(it)?"ok":"gold"),text:lab}),dlChip(it),h("time",{text:when(it.createdAt)})),
+    h("p",{class:"body",text:it.body}),it.msgs.map(m=>msgEl(m,false)),ta,h("div",{class:"row"},send),msg);}
 
 function bossCard(it){const done=it.status==="done",msg=h("div",{class:"msg",role:"status"});
-  const ta=h("textarea",{id:"rp-"+it.id,placeholder:"선생님께 보낼 답변",maxlength:"4000","aria-label":it.name+" 선생님께 보낼 답변"});ta.style.minHeight="84px";if(it.reply)ta.value=it.reply;
+  const ta=h("textarea",{id:"rp-"+it.id,placeholder:"선생님께 보낼 답변",maxlength:"4000","aria-label":it.name+" 선생님께 보낼 답변"});ta.style.minHeight="84px";
   const avEl=h("span",{class:"av"});avEl.innerHTML=avatar(AV[it.av]);
   const kids=[h("div",{class:"meta"},avEl,h("strong",{text:it.name}),it.branch?h("span",{class:"chip",text:it.branch}):null,dlChip(it),
-      it.aiType?h("span",{class:"chip gold",text:it.aiType}):null,it.aiReply?h("span",{class:"chip ok",text:"AI가 답함"}):null,h("time",{text:when(it.createdAt)})),
+      it.aiType?h("span",{class:"chip gold",text:it.aiType}):null,it.msgs.some(m=>m.by==="ai")?h("span",{class:"chip ok",text:"AI가 답함"}):null,h("time",{text:when(it.createdAt)})),
     h("p",{class:"body",text:it.body})];
-  if(it.aiKind==="B"&&it.aiDraft)kids.push(h("div",{class:"ai"},
+  it.msgs.forEach(m=>kids.push(msgEl(m,true)));
+  if(!done&&it.aiKind==="B"&&it.aiDraft)kids.push(h("div",{class:"ai"},
     h("div",{class:"lab"},"AI 비서",h("span",{class:"chip gold",text:KIND.B})),
     it.aiSummary?h("div",{class:"sum",text:it.aiSummary}):null,
     it.aiTodo?h("div",{class:"todo",text:"하실 일  "+it.aiTodo}):null,
@@ -274,14 +287,13 @@ function bossCard(it){const done=it.status==="done",msg=h("div",{class:"msg",rol
       h("button",{class:"btn ghost",type:"button",text:"초안 복사",onclick:e=>{const b=e.currentTarget;navigator.clipboard.writeText(it.aiDraft).then(()=>{b.textContent="복사됨";},()=>{b.textContent="복사 안 됨";});}}),
       h("button",{class:"btn ghost",type:"button",text:"답변 칸에 넣기",onclick:()=>{ta.value=it.aiDraft;ta.focus();}}))));
   else if(needAI(it))kids.push(h("div",{class:"msg",text:"AI 비서가 아직 확인하지 않은 부탁입니다."}));
-  if(it.aiReply)kids.push(h("div",{class:"reply"},h("b",{text:"AI 비서가 보낸 답변"}),h("div",{class:"body",text:it.aiReply})));
   let armed=false;
   kids.push(ta,h("div",{class:"row"},
-    h("button",{class:"btn",type:"button",text:done?(it.reply?"답변 고치기":"내 답변 달기"):"답변 보내고 완료",onclick:e=>{const b=e.currentTarget,t=ta.value.trim();
+    h("button",{class:"btn",type:"button",text:done?"답변 더 달기":"답변 보내고 완료",onclick:e=>{const b=e.currentTarget,t=ta.value.trim();
       if(!t){msg.className="msg bad";msg.textContent="답변을 적어 주세요.";return;}
-      b.disabled=true;update(ref(db,ROOT+"/"+it.id),{reply:t,status:"done",repliedAt:Date.now()}).then(()=>{ta.blur();b.disabled=false;msg.className="msg ok";msg.textContent="선생님께 답변을 보냈습니다.";},
+      b.disabled=true;update(ref(db,ROOT+"/"+it.id),{["thread/"+mid()]:{by:"boss",text:t,at:Date.now()},status:"done",pending:null}).then(()=>{ta.value="";ta.blur();b.disabled=false;msg.className="msg ok";msg.textContent="선생님께 답변을 보냈습니다.";},
         ()=>{b.disabled=false;msg.className="msg bad";msg.textContent="저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";});}}),
-    !done?h("button",{class:"btn ghost",type:"button",text:"답변 없이 완료",onclick:()=>{update(ref(db,ROOT+"/"+it.id),{status:"done"}).catch(()=>{msg.className="msg bad";msg.textContent="바꾸지 못했습니다.";});}}):
+    !done?h("button",{class:"btn ghost",type:"button",text:"답변 없이 완료",onclick:()=>{update(ref(db,ROOT+"/"+it.id),{status:"done",pending:null}).catch(()=>{msg.className="msg bad";msg.textContent="바꾸지 못했습니다.";});}}):
       h("button",{class:"btn ghost",type:"button",text:"다시 열기",onclick:()=>{update(ref(db,ROOT+"/"+it.id),{status:"new"}).catch(()=>{msg.className="msg bad";msg.textContent="바꾸지 못했습니다.";});}}),
     done?h("button",{class:"btn ghost danger",type:"button",text:"삭제",onclick:e=>{const b=e.currentTarget;if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return;}
       b.disabled=true;remove(ref(db,ROOT+"/"+it.id)).catch(()=>{b.disabled=false;msg.className="msg bad";msg.textContent="삭제하지 못했습니다.";});}}):null),msg);
@@ -291,13 +303,13 @@ function bossCard(it){const done=it.status==="done",msg=h("div",{class:"msg",rol
 function render(){if(!me)return;const all=allItems();let S,tot,dn,say;
   if(isBoss){const todo=all.filter(x=>x.status!=="done"),done=all.filter(x=>x.status==="done").sort((a,b)=>b.createdAt-a.createdAt);
     tot=all.length;dn=done.length;
-    S=[["처리할 것",todo.length,0],["급한 것",todo.filter(x=>dlLevel(x.deadline)===2).length,1],["AI가 답함",all.filter(x=>x.aiReply).length,0]];
+    S=[["처리할 것",todo.length,0],["급한 것",todo.filter(x=>dlLevel(x.deadline)===2).length,1],["AI가 답함",all.filter(x=>x.msgs.some(m=>m.by==="ai")).length,0]];
     say=!loaded?"불러오는 중":todo.length?"처리할 부탁 "+todo.length+"건!":"모두 처리했어요";
     $("cntTodo").textContent=todo.length;$("cntDone").textContent=done.length;
     document.title=(todo.length?"("+todo.length+") ":"")+"원장실 · "+APP_NAME;
     sync($("inbox"),"inbox",filter==="todo"?todo:done,bossCard,filter==="todo"?"처리할 부탁이 없습니다.":"완료한 부탁이 없습니다.");
     $("aiRun").hidden=!(todo.some(needAI)&&!aiBusy);
-  }else{const my=all.filter(isMine).sort((a,b)=>b.createdAt-a.createdAt);tot=my.length;dn=my.filter(x=>x.reply||x.aiReply||x.status==="done").length;
+  }else{const my=all.filter(isMine).sort((a,b)=>b.createdAt-a.createdAt);tot=my.length;dn=my.filter(answered).length;
     S=[["보낸 부탁",tot,0],["기다리는 중",tot-dn,0],["답변 도착",dn,0]];
     say=!loaded?"불러오는 중":tot-dn?"답변 기다리는 중 "+(tot-dn)+"건":"무엇을 부탁할까요?";
     sync($("mine"),"mine",my,mineCard,"아직 보낸 부탁이 없습니다.");}
@@ -315,7 +327,7 @@ async function askAI(it){
 "B: 원장의 결정이나 허락이 필요한 일(휴가·근무 변경, 급여·비용·구매, 반 배정·퇴원, 민원 대응 방향, 인사, 학원 규정). 결정하지 않는다. draft는 원장만 본다. '결정할 것' 한 문장, 선택지 2~3개, 선택지마다 선생님께 보낼 답장 초안을 쓴다. A인지 B인지 헷갈리면 B로 한다.\n"+
 "C: 내용이 모자라 할 수 없는 요청. draft는 선생님이 바로 받는 글이다. 무엇을 더 알려 주면 되는지 질문을 3개 이내로 쓰고, 답을 적어 다시 보내 달라고 한다.\n\n"+
 "글 규칙: 한국어. 모르는 사실(학생 정보, 날짜, 금액)은 지어내지 말고 [확인 필요]로 적는다. 학부모용 글은 친절하되 단호하게, 한 문장을 한 줄로, 과장과 감정 표현 없이 쓴다. '아카데미'라는 말은 쓰지 않고 'EPL 영어학원'으로 쓴다. 선생님용 글은 짧고 단순하게 쓴다.";
-  const user="오늘 날짜: "+today()+"\n<요청>\n요청자: "+it.name+"\n지점: "+it.branch+"\n기한: "+dlLabel(it.deadline)+"\n내용:\n"+it.body+"\n</요청>";
+  const user="오늘 날짜: "+today()+"\n<요청>\n요청자: "+it.name+"\n지점: "+it.branch+"\n기한: "+dlLabel(it.deadline)+"\n내용:\n"+it.body+((it.msgs||[]).length?"\n\n이어진 대화(오래된 순). 마지막 [선생님] 글에 답한다:\n"+it.msgs.map(m=>"["+(m.by==="ai"?"AI 비서":m.by==="boss"?"원장":"선생님")+"] "+m.text).join("\n"):"")+"\n</요청>";
   const url=lic?lic.url.replace(/\/+$/,""):AI_URL,headers={"Content-Type":"application/json"};if(lic)headers["X-License-Key"]=lic.key;
   const res=await fetch(url,{method:"POST",headers,body:JSON.stringify({model:AI_MODEL,max_tokens:2000,system:sys,messages:[{role:"user",content:user}]})});
   const j=await res.json();if(j.error)throw new Error(j.error.message||"ai");
@@ -323,10 +335,12 @@ async function askAI(it){
   const r={summary:String(v.summary||"").slice(0,120),type:TYPES.includes(v.type)?v.type:"기타",kind:/^[ABC]$/.test(v.kind)?v.kind:"B",todo:String(v.todo||"").slice(0,120),draft:String(v.draft||"").slice(0,6000)};
   if(r.kind!=="B"&&!r.draft.trim())r.kind="B";return r;}
 /* A·C는 선생님께 바로 답하고 완료, B는 원장님께 넘긴다 */
-function applyAI(it,r){const base={aiKind:r.kind,aiType:r.type,aiSummary:r.summary};
-  return update(ref(db,ROOT+"/"+it.id),r.kind==="B"?{...base,aiTodo:r.todo,aiDraft:r.draft}:{...base,aiReply:r.draft,status:"done",aiAt:Date.now()});}
+function applyAI(it,r){const base={aiKind:r.kind,aiType:r.type,aiSummary:r.summary,pending:null};
+  if(r.kind==="B")return update(ref(db,ROOT+"/"+it.id),{...base,aiTodo:r.todo,aiDraft:r.draft,status:"new"});
+  if(!it.hasAi)return update(ref(db,ROOT+"/"+it.id),{...base,aiReply:r.draft,aiAt:Date.now(),status:"done"});
+  return update(ref(db,ROOT+"/"+it.id),{...base,["thread/"+mid()]:{by:"ai",text:r.draft,at:Date.now()},status:"done"});}
 async function runAI(manual){if(!isBoss||aiBusy||!loaded)return;if(manual)tried.clear();aiBusy=true;let failed=0;
-  for(;;){const now=Date.now(),it=allItems().find(x=>needAI(x)&&!tried.has(x.id)&&(manual||now-x.createdAt>90000));if(!it)break;
+  for(;;){const now=Date.now(),it=allItems().find(x=>needAI(x)&&!tried.has(x.id)&&(manual||now-Math.max(x.createdAt,x.msgs.length?x.msgs[x.msgs.length-1].at:0)>90000));if(!it)break;
     tried.add(it.id);aiNote("AI 비서가 "+it.name+" 선생님의 부탁을 처리하고 있습니다.");$("aiRun").hidden=true;
     try{await applyAI(it,await askAI(it));}catch(e){failed++;}}
   aiBusy=false;aiNote(failed?failed+"건은 처리하지 못했습니다. 'AI 비서 실행'을 눌러 다시 시도해 주세요.":"",failed>0);render();}
@@ -341,7 +355,7 @@ $("form").addEventListener("submit",async e=>{e.preventDefault();const msg=$("fM
   const btn=$("fSend");btn.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";ls("please-name",name);ls("please-branch",branch);
   try{await set(ref(db,ROOT+"/"+id),item);}catch(err){btn.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";return;}
   btn.disabled=false;$("fBody").value="";msg.className="msg ok";msg.textContent="보냈습니다. AI 비서가 확인하고 있습니다.";tried.add(id);
-  try{const r=await askAI({...item,id});await applyAI({id},r);msg.textContent=r.kind==="B"?"원장님 결정이 필요한 부탁이라 원장님께 전달했습니다.":"AI 비서가 답변했습니다. 아래에서 확인해 주세요.";}
+  try{const r=await askAI({...item,id,msgs:[]});await applyAI({id,hasAi:false},r);msg.textContent=r.kind==="B"?"원장님 결정이 필요한 부탁이라 원장님께 전달했습니다.":"AI 비서가 답변했습니다. 아래에서 확인해 주세요.";}
   catch(err){tried.delete(id);msg.textContent="보냈습니다. 원장님이 확인하면 답변이 표시됩니다.";}});
 
 /* 달력 */

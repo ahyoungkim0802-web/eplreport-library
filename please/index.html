@@ -118,6 +118,22 @@ summary{font:700 14px var(--display);cursor:pointer}
 a.btn{text-decoration:none;display:inline-block}
 .steps{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:6px}
 .steps pre{font:12px/1.5 monospace;background:var(--bg);border:2px dashed var(--line);padding:8px;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 원장님 → 선생님 부탁 */
+.bossbox{display:flex;flex-direction:column;gap:12px;background:var(--card);border:3px solid var(--urgent);box-shadow:4px 4px 0 var(--shade);padding:14px}
+.bossbox>h2{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--urgent)}
+.bossbox .hint{font:400 13px var(--display);color:var(--mute)}
+.card.bossreq{border-left-color:var(--accent)}
+.card.bossreq.mine{border-left-color:var(--urgent)}
+.card.bossreq.done{opacity:.72;box-shadow:2px 2px 0 var(--line)}
+.targetpicks{display:flex;gap:8px;flex-wrap:wrap}
+.donelist{display:flex;gap:6px;flex-wrap:wrap;font:400 12px var(--display)}
+.donelist .d{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);padding:2px 7px;white-space:nowrap;background:var(--card)}
+.donelist .d.yes{border-color:var(--ok);color:var(--ok)}
+.donelist .d.no{color:var(--mute)}
+.commentbox{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}
+.commentbox textarea{flex:1;min-width:170px;min-height:44px;padding:7px 9px;font-size:14px}
+.who .st button.br{color:var(--accent);border-width:1px;padding:2px 6px;font-size:11px;flex-direction:row}
+.who button.picked{background:var(--pop)}
 </style>
 </head>
 <body>
@@ -175,6 +191,15 @@ a.btn{text-decoration:none;display:inline-block}
 
   <!-- 선생님 화면 -->
   <section id="viewTeacher" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="bossbox" id="bossBox" hidden aria-label="원장님이 보낸 부탁">
+      <h2>📌 원장님이 보낸 부탁 <span class="chip urgent" id="bossPendingN" hidden></span></h2>
+      <div class="hint" id="bossBoxHint" hidden></div>
+      <div class="list" id="bossReqList"></div>
+      <details id="bossDoneBox" hidden>
+        <summary id="bossDoneSum"></summary>
+        <div class="list" id="bossReqDone" style="margin-top:10px"></div>
+      </details>
+    </section>
     <form class="form" id="form">
       <div class="field" id="whoF" hidden><span>누구세요? 내 이름을 누르면 바로 쓸 수 있어요</span><div class="who" id="whoPick"></div></div>
       <div class="field" id="nameF"><label for="fName">이름</label><input type="text" id="fName" maxlength="20" placeholder="예: 김민지" autocomplete="off"></div>
@@ -197,6 +222,35 @@ a.btn{text-decoration:none;display:inline-block}
 
   <!-- 원장님 화면 -->
   <section id="viewBoss" hidden style="display:flex;flex-direction:column;gap:14px">
+    <div id="bossSendWrap" style="display:flex;flex-direction:column;gap:14px">
+      <details class="form" id="bossSendBox" open>
+        <summary>📢 선생님께 부탁 보내기</summary>
+        <form id="bform" style="display:flex;flex-direction:column;gap:16px;margin-top:16px">
+          <div class="field"><span>누구에게</span>
+            <div class="opts">
+              <label><input type="radio" name="btarget" id="btAll" value="all" checked><span>전체 선생님</span></label>
+              <label><input type="radio" name="btarget" id="btDb" value="db"><span>동백 1관</span></label>
+              <label><input type="radio" name="btarget" id="btBh" value="bh"><span>백현 2관</span></label>
+              <label><input type="radio" name="btarget" id="btPick" value="staff"><span>개별 선택</span></label>
+            </div>
+            <div class="who" id="bStaffPick" hidden style="margin-top:6px"></div>
+          </div>
+          <div class="field"><span>언제까지</span>
+            <div class="opts">
+              <label><input type="radio" name="bdl" id="bd1" value="asap" checked><span>최대한 빨리</span></label>
+              <label><input type="radio" name="bdl" id="bd2" value="date"><span id="b2Lab">날짜 지정</span></label>
+              <input type="hidden" id="bDate">
+            </div>
+            <div class="cal" id="bcal" hidden></div>
+          </div>
+          <div class="field"><label for="bBody">부탁할 말 · 부탁할 일</label><textarea id="bBody" maxlength="2000" placeholder="선생님들께 부탁할 내용을 적어 주세요."></textarea></div>
+          <button class="btn" id="bSend" type="submit">선생님께 보내기</button>
+          <div class="msg" id="bMsg" role="status"></div>
+        </form>
+      </details>
+      <h2>📢 보낸 부탁 <span class="chip gold" id="bossSentCnt" hidden></span></h2>
+      <div class="list" id="bossSent"></div>
+    </div>
     <div class="sub">
       <button class="tab" id="fTodo" type="button" aria-pressed="true">처리할 것 <b id="cntTodo"></b></button>
       <button class="tab" id="fAgent" type="button" aria-pressed="false">에이전트 대기 <b id="cntAgent"></b></button>
@@ -230,6 +284,7 @@ const LOGIN_DOMAIN="@eplreport.app", ADMIN_EMAILS=["admin@eplreport.app"];
 /* MODE "epl": EPL 영어학원 전용(원장만 로그인, AI 비서 사용). "free": 다른 학원 무료 배포판(각 학원의 Firebase, AI 없음). */
 const MODE="epl", FREE=MODE==="free";
 const ACAD="EPL영어학원";let ROOT=ACAD+"/please/items";
+const BOSS_PATH=ACAD+"/please/fromBoss";
 const AI_URL="https://bitter-leaf-eb4d.ahyoungkim0802.workers.dev", AI_MODEL="claude-haiku-4-5-20251001";
 const APP_NAME="원장님 부탁드려요~";
 
@@ -273,26 +328,97 @@ let app=null,db=null,auth=null,freeCode="",freeMeta=null;
 /* 선생님 명단(EPL 전용): 원장실에서 넣고 뺀다. 저장된 명단이 없으면 아래 이름으로 시작한다. */
 const DEFAULT_STAFF=["윤빈","지현","혜민","동주","정현","샌디","은혜"];
 const STAFF_PATH=ACAD+"/please/staff";let staff=[],staffLoaded=false,unsubStaff=null;
-function staffFrom(v){if(!v||!v.init)return DEFAULT_STAFF.map((name,i)=>({id:"s"+i,name,av:i%AV.length,order:i}));
-  return Object.entries(v.list||{}).map(([id,x])=>({id,name:String(x&&x.name||""),av:Math.min(AV.length-1,Math.max(0,+(x&&x.av)||0)),order:+(x&&x.order)||0})).filter(x=>x.name).sort((a,b)=>a.order-b.order);}
-function saveStaff(list){const o={};list.forEach((x,i)=>{o[x.id]={name:x.name,av:x.av,order:i};});return set(ref(db,STAFF_PATH),{init:true,list:o});}
+function staffFrom(v){if(!v||!v.init)return DEFAULT_STAFF.map((name,i)=>({id:"s"+i,name,av:i%AV.length,order:i,branch:""}));
+  return Object.entries(v.list||{}).map(([id,x])=>({id,name:String(x&&x.name||""),av:Math.min(AV.length-1,Math.max(0,+(x&&x.av)||0)),order:+(x&&x.order)||0,branch:String(x&&x.branch||"")})).filter(x=>x.name).sort((a,b)=>a.order-b.order);}
+function saveStaff(list){const o={};list.forEach((x,i)=>{o[x.id]={name:x.name,av:x.av,order:i,branch:x.branch||""};});return set(ref(db,STAFF_PATH),{init:true,list:o});}
 function pickTeacher(t,go){ls("please-name",t.name);$("fName").value=t.name;myAv=t.av;ls("please-av",String(t.av));if(me&&!isBoss)$("hero").innerHTML=avatar(AV[myAv]);drawWho();render();
   if(go){$("fBody").focus();$("fBody").scrollIntoView({block:"center",behavior:"smooth"});}}
 function drawWho(){const cur=ls("please-name")||"";
   $("whoPick").replaceChildren(...staff.map(t=>{const b=h("button",{type:"button","aria-pressed":t.name===cur?"true":"false",onclick:()=>pickTeacher(t,true)});b.innerHTML=avatar(AV[t.av]);b.append(h("span",{text:t.name}));return b;}));
   if(staffLoaded&&cur&&!staff.some(t=>t.name===cur)&&!isBoss){ls("please-name","");$("fName").value="";}}
 function drawStaff(){$("staffList").replaceChildren(...staff.map(t=>{let armed=false;const el=h("div",{class:"st"});el.innerHTML=avatar(AV[t.av]);
-  el.append(h("span",{text:t.name}),h("button",{type:"button",text:"빼기","aria-label":t.name+" 선생님 빼기",onclick:e=>{const b=e.currentTarget;if(!armed){armed=true;b.textContent="정말 빼기";return;}
+  const brLabel=b2=>b2||"지점 미지정";
+  el.append(h("span",{text:t.name}),h("button",{type:"button",class:"br",text:brLabel(t.branch),title:"누르면 동백 1관 → 백현 2관 → 미지정 순으로 바뀝니다","aria-label":t.name+" 선생님 지점 바꾸기",onclick:()=>{const nx=t.branch==="동백 1관"?"백현 2관":t.branch==="백현 2관"?"":"동백 1관";
+    saveStaff(staff.map(x=>x.id===t.id?{...x,branch:nx}:x)).then(()=>{$("stMsg").className="msg ok";$("stMsg").textContent=t.name+" 선생님 지점을 "+(nx||"미지정")+"(으)로 바꿨습니다.";},()=>{$("stMsg").className="msg bad";$("stMsg").textContent="저장하지 못했습니다.";});}}),
+    h("button",{type:"button",text:"빼기","aria-label":t.name+" 선생님 빼기",onclick:e=>{const b=e.currentTarget;if(!armed){armed=true;b.textContent="정말 빼기";return;}
     b.disabled=true;saveStaff(staff.filter(x=>x.id!==t.id)).then(()=>{$("stMsg").className="msg ok";$("stMsg").textContent=t.name+" 선생님을 명단에서 뺐습니다.";},()=>{b.disabled=false;$("stMsg").className="msg bad";$("stMsg").textContent="저장하지 못했습니다.";});}}));return el;}));}
 $("stAdd").addEventListener("click",()=>{const name=$("stNew").value.trim(),m=$("stMsg");m.className="msg bad";
   if(!name){m.textContent="이름을 적어 주세요.";return;}if(staff.some(t=>t.name===name)){m.textContent="이미 있는 이름입니다.";return;}
   const used=staff.map(t=>t.av);let av=0;for(let i=0;i<AV.length;i++){if(!used.includes(i)){av=i;break;}av=(staff.length)%AV.length;}
-  saveStaff(staff.concat([{id:"s"+Date.now().toString(36),name,av}])).then(()=>{$("stNew").value="";m.className="msg ok";m.textContent=name+" 선생님을 넣었습니다.";},()=>{m.textContent="저장하지 못했습니다.";});});
+  saveStaff(staff.concat([{id:"s"+Date.now().toString(36),name,av,branch:""}])).then(()=>{$("stNew").value="";m.className="msg ok";m.textContent=name+" 선생님을 넣었습니다.";},()=>{m.textContent="저장하지 못했습니다.";});});
 let me=null,isBoss=false,items=new Map(),loaded=false,filter="todo",unsub=null,knownIds=null;
 let devId=ls("please-dev");if(!devId){devId="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);ls("please-dev",devId);}
 const TYPES=["자료 제작","수업·학생","학부모 응대","일정·근무","비품·시설","기타"];
 const KIND={A:"초안 완성",B:"원장님 결정 필요",C:"내용 확인 필요",P:"구매 주문서",D:"수정 지시서"};
 function note(t){$("note").hidden=!t;$("note").textContent=t||"";}
+
+/* ===== 원장님 → 선생님 부탁 (기존 items와 분리된 fromBoss 경로) ===== */
+let bossItems=new Map(),bossLoaded=false,unsubBoss=null,bPicked=new Set();
+const nameKey=n=>String(n||"").replace(/[.#$\[\]\/]/g,c=>"_"+c.charCodeAt(0).toString(16));
+const nrm=s=>String(s||"").replace(/\s+/g,"");
+function allBoss(){const out=[];bossItems.forEach((x,id)=>{if(!x||typeof x!=="object")return;
+  const tg=x.targets&&typeof x.targets==="object"?x.targets:{mode:"all"};const mode=["all","branch","staff"].includes(tg.mode)?tg.mode:"all";
+  const thread=Object.values(x.thread||{}).filter(m=>m&&m.text).map(m=>({by:m.by==="boss"?"boss":"t",name:String(m.name||""),text:String(m.text),at:+m.at||0})).sort((a,b)=>a.at-b.at);
+  const doneBy={};Object.entries(x.doneBy||{}).forEach(([k,v])=>{if(v)doneBy[k]=+v||1;});
+  out.push({id,key:id,body:String(x.body||""),deadline:String(x.deadline||"asap"),createdAt:+x.createdAt||0,status:x.status==="done"?"done":"new",
+    targets:{mode,branch:String(tg.branch||""),names:Array.isArray(tg.names)?tg.names.map(String):[]},doneBy,thread});});
+  return out;}
+const bossIsDone=(it,myName)=>it.status==="done"||!!it.doneBy[nameKey(myName)];
+function bossTargetsMe(t,name,branch){if(!name)return false;if(t.mode==="all")return true;
+  if(t.mode==="branch")return !!t.branch&&nrm(t.branch)===nrm(branch);
+  if(t.mode==="staff")return t.names.some(n=>n===name||nameKey(n)===nameKey(name));return false;}
+function teacherBranch(name){const st=staff.find(s=>s.name===name);if(st&&st.branch)return st.branch;
+  const r=document.querySelector('input[name="branch"]:checked');if(r)return r.value;return ls("please-branch")||"";}
+function bossTargetLabel(t){if(t.mode==="all")return"전체 선생님";if(t.mode==="branch")return t.branch||"지점";return t.names.length?t.names.join(", "):"개별 선택";}
+function bossTargetNames(t){if(t.mode==="all")return staff.map(s=>s.name);if(t.mode==="staff")return t.names.filter(Boolean);
+  if(t.mode==="branch")return staff.filter(s=>nrm(s.branch)===nrm(t.branch)).map(s=>s.name);return [];}
+function bossMsgEl(m,myName,bossView){const me=myName&&m.by==="t"&&m.name===myName;
+  const lab=m.by==="boss"?(bossView?"내가 보낸 댓글":"원장님"):(m.name||"선생님")+(me?" (나)":"");
+  return h("div",{class:"reply"},h("b",{text:lab+" · "+when(m.at)}),h("div",{class:"body",text:m.text}));}
+
+function bossCardT(it,myName){const done=bossIsDone(it,myName),msg=h("div",{class:"msg",role:"status"});
+  const ta=h("textarea",{id:"bct-"+it.id,placeholder:"원장님께 댓글로 알려 줄 내용 (예: 확인했어요, 언제까지 할 수 있어요)",maxlength:"1000","aria-label":"원장님 부탁에 댓글"});
+  const send=h("button",{class:"btn ghost",type:"button",text:"댓글 보내기",onclick:async()=>{const t=ta.value.trim();if(!t){msg.className="msg bad";msg.textContent="내용을 적어 주세요.";return;}
+    send.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";
+    try{await update(ref(db,BOSS_PATH+"/"+it.id),{["thread/"+mid()]:{by:"t",name:myName,text:t,at:Date.now()}});}catch(e){send.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 다시 눌러 주세요.";return;}
+    ta.value="";ta.blur();send.disabled=false;msg.className="msg ok";msg.textContent="댓글을 보냈습니다.";}});
+  const kids=[h("div",{class:"meta"},h("strong",{text:"📌 원장님 부탁"}),h("span",{class:"chip gold",text:bossTargetLabel(it.targets)}),dlChip({deadline:it.deadline,status:done?"done":"new"}),
+    done?h("span",{class:"chip ok",text:"완료함 · "+when(it.doneBy[nameKey(myName)]||0)}):null,h("time",{text:when(it.createdAt)})),
+    h("p",{class:"body",text:it.body})];
+  it.thread.forEach(m=>kids.push(bossMsgEl(m,myName,false)));
+  kids.push(h("div",{class:"commentbox"},ta,send));
+  if(!done){const fin=h("button",{class:"btn",type:"button",text:"완료했어요 ✓",onclick:async()=>{fin.disabled=true;msg.className="msg";msg.textContent="표시하는 중입니다.";
+      try{await update(ref(db,BOSS_PATH+"/"+it.id),{["doneBy/"+nameKey(myName)]:Date.now()});}catch(e){fin.disabled=false;msg.className="msg bad";msg.textContent="저장하지 못했습니다. 다시 눌러 주세요.";}}});
+    kids.push(h("div",{class:"row"},fin));}
+  kids.push(msg);
+  return h("article",{class:"card bossreq"+(done?" done":"")+(done?"":" mine")},kids);}
+
+function bossCardB(it){const done=it.status==="done",msg=h("div",{class:"msg",role:"status"});
+  const ta=h("textarea",{id:"bcb-"+it.id,placeholder:"선생님들께 댓글 (이 부탁을 본 사람에게 보입니다)",maxlength:"1000","aria-label":"보낸 부탁에 댓글"});
+  const send=h("button",{class:"btn ghost",type:"button",text:"댓글 보내기",onclick:async()=>{const t=ta.value.trim();if(!t){msg.className="msg bad";msg.textContent="내용을 적어 주세요.";return;}
+    send.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";
+    try{await update(ref(db,BOSS_PATH+"/"+it.id),{["thread/"+mid()]:{by:"boss",text:t,at:Date.now()}});}catch(e){send.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 다시 눌러 주세요.";return;}
+    ta.value="";ta.blur();send.disabled=false;msg.className="msg ok";msg.textContent="댓글을 보냈습니다.";}});
+  const names=bossTargetNames(it.targets),keys=Object.keys(it.doneBy||{}),seen=new Set(),rows=[];
+  names.forEach(n=>{const k=nameKey(n);seen.add(k);rows.push([n,it.doneBy[k]||0]);});
+  keys.forEach(k=>{if(seen.has(k))return;const s=staff.find(x=>nameKey(x.name)===k);rows.push([s?s.name:k,it.doneBy[k]||0]);});
+  const doneN=keys.filter(k=>it.doneBy[k]).length;
+  const kids=[h("div",{class:"meta"},h("span",{class:"chip "+(done?"ok":"gold"),text:done?"완료":"진행 중"}),h("span",{class:"chip",text:bossTargetLabel(it.targets)}),dlChip({deadline:it.deadline,status:done?"done":"new"}),
+      it.targets.mode!=="staff"?h("span",{class:"chip",text:"완료 "+doneN+"명"}):null,h("time",{text:when(it.createdAt)})),
+    h("p",{class:"body",text:it.body})];
+  if(rows.length)kids.push(h("div",{class:"donelist"},rows.map(([n,at])=>h("span",{class:"d "+(at?"yes":"no"),text:(at?"✓ ":"○ ")+n+(at?" · "+when(at):"")}))));
+  else if(doneN)kids.push(h("div",{class:"donelist"},h("span",{class:"d yes",text:"✓ "+doneN+"명 완료"})));
+  it.thread.forEach(m=>kids.push(bossMsgEl(m,"",true)));
+  kids.push(h("div",{class:"commentbox"},ta,send));
+  let armed=false;
+  kids.push(h("div",{class:"row"},
+    !done?h("button",{class:"btn ghost",type:"button",text:"완료",onclick:()=>{update(ref(db,BOSS_PATH+"/"+it.id),{status:"done"}).catch(()=>{msg.className="msg bad";msg.textContent="바꾸지 못했습니다.";});}}):
+      h("button",{class:"btn ghost",type:"button",text:"다시 열기",title:"완료 표시를 지우고 선생님들이 다시 보도록 엽니다",onclick:()=>{update(ref(db,BOSS_PATH+"/"+it.id),{status:"new",doneBy:null}).catch(()=>{msg.className="msg bad";msg.textContent="바꾸지 못했습니다.";});}}),
+    h("button",{class:"btn ghost danger",type:"button",text:"삭제",onclick:e=>{const b=e.currentTarget;if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return;}
+      b.disabled=true;remove(ref(db,BOSS_PATH+"/"+it.id)).catch(()=>{b.disabled=false;msg.className="msg bad";msg.textContent="삭제하지 못했습니다.";});}})),msg);
+  return h("article",{class:"card bossreq"+(done?" done":"")},kids);}
+
+function drawBPick(){$("bStaffPick").replaceChildren(...staff.map(t=>{const b=h("button",{type:"button","aria-pressed":bPicked.has(t.name)?"true":"false",onclick:()=>{if(bPicked.has(t.name))bPicked.delete(t.name);else bPicked.add(t.name);drawBPick();}});b.innerHTML=avatar(AV[t.av]);b.append(h("span",{text:t.name}));return b;}));}
 
 function msgs(x){const a=[];if(x.aiReply)a.push({by:"ai",text:String(x.aiReply),at:+x.aiAt||(+x.createdAt||0)+1});
   if(x.reply)a.push({by:"boss",text:String(x.reply),at:+x.repliedAt||(+x.createdAt||0)+2});
@@ -311,7 +437,7 @@ function msgEl(m,boss){const lab=m.by==="ai"?"AI 비서 답변":m.by==="boss"?(b
   return h("div",{class:"reply"},h("b",{text:lab+" · "+when(m.at)}),h("div",{class:"body",text:m.text}));}
 
 /* 바뀐 카드만 다시 그리고, 입력 중인 카드는 그대로 둔다 */
-const cache={inbox:new Map(),mine:new Map()};
+const cache={inbox:new Map(),mine:new Map(),bossSent:new Map(),bossReq:new Map(),bossReqDone:new Map()};
 function sync(box,which,list,build,emptyText){const map=cache[which],seen=new Set(),act=document.activeElement;
   list.forEach((it,i)=>{const sig=JSON.stringify(it);let c=map.get(it.key);seen.add(it.key);
     if(!c||(c.sig!==sig&&!(act&&/^(TEXTAREA|INPUT)$/.test(act.tagName)&&c.el.contains(act)))){const el=build(it);
@@ -393,11 +519,26 @@ function render(){if(!me)return;const all=allItems();let S,tot,dn,say;
     const ag=todo.filter(x=>x.agent==="approved");$("cntTodo").textContent=todo.length;$("cntDone").textContent=done.length;$("cntAgent").textContent=ag.length;
     document.title=(todo.length?"("+todo.length+") ":"")+"원장실 · "+APP_NAME;
     sync($("inbox"),"inbox",filter==="todo"?todo:filter==="agent"?ag:done,bossCard,filter==="todo"?"처리할 부탁이 없습니다.":filter==="agent"?"승인해서 넘긴 작업이 없습니다.":"완료한 부탁이 없습니다.");
+    $("bossSendWrap").hidden=FREE;
+    if(!FREE){const sent=allBoss().sort((a,b)=>(a.status==="done")-(b.status==="done")||b.createdAt-a.createdAt);
+      const sd=sent.filter(x=>x.status!=="done").length;$("bossSentCnt").hidden=!sent.length;$("bossSentCnt").textContent="진행 중 "+sd+" · 전체 "+sent.length;
+      sync($("bossSent"),"bossSent",sent,bossCardB,"보낸 부탁이 없습니다.");}
     $("aiRun").hidden=!(todo.some(needAI)&&!aiBusy);
   }else{const my=all.filter(isMine).sort((a,b)=>b.createdAt-a.createdAt);tot=my.length;dn=my.filter(answered).length;
     S=[["보낸 부탁",tot,0],["기다리는 중",tot-dn,0],["답변 도착",dn,0]];
     say=!loaded?"불러오는 중":tot-dn?"답변 기다리는 중 "+(tot-dn)+"건":"무엇을 부탁할까요?";
-    sync($("mine"),"mine",my.map(x=>({...x,editing:editSet.has(x.id)})),mineCard,"아직 보낸 부탁이 없습니다.");}
+    sync($("mine"),"mine",my.map(x=>({...x,editing:editSet.has(x.id)})),mineCard,"아직 보낸 부탁이 없습니다.");
+    const myName=ls("please-name")||($("fName")&&$("fName").value||"").trim();
+    const bos=myName?allBoss().filter(x=>bossTargetsMe(x.targets,myName,teacherBranch(myName))):[];
+    const bosPend=bos.filter(x=>!bossIsDone(x,myName)).sort((a,b)=>{const ra=dlRank(a.deadline),rb=dlRank(b.deadline);return ra<rb?-1:ra>rb?1:b.createdAt-a.createdAt;});
+    const bosDone=bos.filter(x=>bossIsDone(x,myName)).sort((a,b)=>b.createdAt-a.createdAt);
+    const has=!!myName&&(bosPend.length>0||bosDone.length>0);
+    $("bossBox").hidden=!has;
+    $("bossPendingN").hidden=!bosPend.length;$("bossPendingN").textContent=bosPend.length+"건";
+    if(myName){sync($("bossReqList"),"bossReq",bosPend,it=>bossCardT(it,myName),"열려 있는 원장님 부탁이 없습니다.");
+      $("bossDoneBox").hidden=!bosDone.length;$("bossDoneSum").textContent="완료한 부탁 "+bosDone.length+"건 보기";
+      sync($("bossReqDone"),"bossReqDone",bosDone,it=>bossCardT(it,myName),"");}
+  }
   S.forEach((v,i)=>{$("st"+(i+1)+"l").textContent=v[0];$("st"+(i+1)+"v").textContent=v[1];$("st"+(i+1)).className="stat"+(v[2]&&v[1]?" hot":"");});
   const pc=tot?Math.round(dn/tot*100):0;$("gb").style.width=pc+"%";$("gv").textContent=pc+"%";$("say").textContent=say;}
 
@@ -446,20 +587,44 @@ $("form").addEventListener("submit",async e=>{e.preventDefault();const msg=$("fM
   catch(err){tried.delete(id);msg.textContent="보냈습니다. 원장님이 확인하면 답변이 표시됩니다.";}});
 
 /* 달력 */
-let calY=new Date().getFullYear(),calM=new Date().getMonth();
 const ymd=(y,m,d)=>y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
-function drawCal(){const t=new Date(),td=today(),sel=$("fDate").value,first=new Date(calY,calM,1).getDay(),days=new Date(calY,calM+1,0).getDate(),g=h("div",{class:"cal-g"});
-  "일월화수목금토".split("").forEach(w=>g.append(h("i",{text:w})));
-  for(let i=0;i<first;i++)g.append(h("span"));
-  for(let d=1;d<=days;d++){const v=ymd(calY,calM,d);g.append(h("button",{type:"button",text:d,class:v===td?"today":null,disabled:v<td,"aria-pressed":v===sel?"true":"false","aria-label":(calM+1)+"월 "+d+"일",
-    onclick:()=>{$("fDate").value=v;$("d2").checked=true;$("d2Lab").textContent=dlLabel(v);drawCal();}}));}
-  const atNow=calY===t.getFullYear()&&calM===t.getMonth();
-  $("cal").replaceChildren(h("div",{class:"cal-h"},
-    h("button",{type:"button",text:"‹","aria-label":"이전 달",disabled:atNow,onclick:()=>{if(--calM<0){calM=11;calY--;}drawCal();}}),
-    h("span",{text:calY+"년 "+(calM+1)+"월"}),
-    h("button",{type:"button",text:"›","aria-label":"다음 달",onclick:()=>{if(++calM>11){calM=0;calY++;}drawCal();}})),g);}
+function makeCal(box,dateInput,labEl,radioEl){let cy=new Date().getFullYear(),cm=new Date().getMonth();
+  function draw(){const t=new Date(),td=today(),sel=dateInput.value,first=new Date(cy,cm,1).getDay(),days=new Date(cy,cm+1,0).getDate(),g=h("div",{class:"cal-g"});
+    "일월화수목금토".split("").forEach(w=>g.append(h("i",{text:w})));
+    for(let i=0;i<first;i++)g.append(h("span"));
+    for(let d=1;d<=days;d++){const v=ymd(cy,cm,d);g.append(h("button",{type:"button",text:d,class:v===td?"today":null,disabled:v<td,"aria-pressed":v===sel?"true":"false","aria-label":(cm+1)+"월 "+d+"일",
+      onclick:()=>{dateInput.value=v;radioEl.checked=true;labEl.textContent=dlLabel(v);draw();}}));}
+    const atNow=cy===t.getFullYear()&&cm===t.getMonth();
+    box.replaceChildren(h("div",{class:"cal-h"},
+      h("button",{type:"button",text:"‹","aria-label":"이전 달",disabled:atNow,onclick:()=>{if(--cm<0){cm=11;cy--;}draw();}}),
+      h("span",{text:cy+"년 "+(cm+1)+"월"}),
+      h("button",{type:"button",text:"›","aria-label":"다음 달",onclick:()=>{if(++cm>11){cm=0;cy++;}draw();}})),g);}
+  return {draw};}
+const tCal=makeCal($("cal"),$("fDate"),$("d2Lab"),$("d2"));
+const bCal=makeCal($("bcal"),$("bDate"),$("b2Lab"),$("bd2"));
+const drawCal=()=>tCal.draw(),drawBCal=()=>bCal.draw();
 $("d1").addEventListener("change",()=>{$("cal").hidden=true;});
 $("d2").addEventListener("click",()=>{$("cal").hidden=false;drawCal();});
+$("bd1").addEventListener("change",()=>{$("bcal").hidden=true;});
+$("bd2").addEventListener("click",()=>{$("bcal").hidden=false;drawBCal();});
+document.querySelectorAll('input[name="branch"]').forEach(r=>r.addEventListener("change",()=>{ls("please-branch",r.value);if(me&&!isBoss)render();}));
+
+/* 원장님 → 선생님 부탁: 대상 고르기 · 보내기 */
+$("bform").addEventListener("change",e=>{if(e.target&&e.target.name==="btarget"){const m=e.target.value;$("bStaffPick").hidden=m!=="staff";if(m==="staff")drawBPick();}});
+$("bform").addEventListener("submit",async e=>{e.preventDefault();const msg=$("bMsg"),body=$("bBody").value.trim();msg.className="msg bad";
+  const tm=(document.querySelector('input[name="btarget"]:checked')||{}).value||"all";
+  let targets={mode:"all"};
+  if(tm==="db")targets={mode:"branch",branch:"동백 1관"};
+  else if(tm==="bh")targets={mode:"branch",branch:"백현 2관"};
+  else if(tm==="staff"){if(!bPicked.size){msg.textContent="부탁을 받을 선생님을 한 명 이상 골라 주세요.";return;}targets={mode:"staff",names:[...bPicked]};}
+  if(!body){msg.textContent="부탁할 내용을 적어 주세요.";$("bBody").focus();return;}
+  const dm=(document.querySelector('input[name="bdl"]:checked')||{}).value||"asap",dl=dm==="asap"?"asap":$("bDate").value;
+  if(dl!=="asap"&&!DRE.test(dl)){msg.textContent="'최대한 빨리'를 누르거나 날짜를 골라 주세요.";return;}
+  const id="b"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),item={body,targets,deadline:dl,createdAt:Date.now(),status:"new"};
+  const btn=$("bSend");btn.disabled=true;msg.className="msg";msg.textContent="보내는 중입니다.";
+  try{await set(ref(db,BOSS_PATH+"/"+id),item);}catch(err){btn.disabled=false;msg.className="msg bad";msg.textContent="보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";return;}
+  btn.disabled=false;$("bBody").value="";bPicked=new Set();if(tm==="staff")drawBPick();
+  msg.className="msg ok";msg.textContent="부탁을 보냈습니다. 선생님들이 확인하면 여기에서 누가 완료했는지 보입니다.";});
 
 ["todo","agent","done"].forEach(f=>{const id={todo:"fTodo",agent:"fAgent",done:"fDone"};$(id[f]).addEventListener("click",()=>{filter=f;Object.keys(id).forEach(k=>$(id[k]).setAttribute("aria-pressed",k===f?"true":"false"));render();});});
 $("aiRun").addEventListener("click",()=>runAI(true));
@@ -475,12 +640,14 @@ function notifyNew(list){if(!isBoss||!canNtf||Notification.permission!=="granted
 
 /* 화면 시작: 선생님은 로그인 없이, 원장님만 로그인 */
 let anonTried=false;
-function start(boss){me=true;isBoss=!!boss;if(unsub){unsub();unsub=null;}
-  items=new Map();loaded=false;knownIds=null;cache.inbox.clear();cache.mine.clear();$("inbox").replaceChildren();$("mine").replaceChildren();editSet.clear();
+function start(boss){me=true;isBoss=!!boss;if(unsub){unsub();unsub=null;}if(unsubBoss){unsubBoss();unsubBoss=null;}
+  items=new Map();loaded=false;knownIds=null;cache.inbox.clear();cache.mine.clear();cache.bossSent.clear();cache.bossReq.clear();cache.bossReqDone.clear();$("inbox").replaceChildren();$("mine").replaceChildren();$("bossSent").replaceChildren();$("bossReqList").replaceChildren();$("bossReqDone").replaceChildren();editSet.clear();
+  bossItems=new Map();bossLoaded=false;$("bossBox").hidden=true;$("bossDoneBox").hidden=true;
   $("login").hidden=true;$("setup").hidden=true;$("app").hidden=false;$("lgPw").value="";
   document.body.classList.toggle("boss",isBoss);$("viewBoss").hidden=!isBoss;$("viewTeacher").hidden=isBoss;$("out").hidden=!isBoss;$("toBoss").hidden=isBoss;
   $("branchF").hidden=FREE;$("fAgent").hidden=FREE;$("credit").hidden=!FREE;
-  $("whoF").hidden=FREE;$("nameF").hidden=!FREE;$("avF").hidden=!FREE;$("staffBox").hidden=FREE||!isBoss;
+  $("whoF").hidden=FREE;$("nameF").hidden=!FREE;$("avF").hidden=!FREE;$("staffBox").hidden=FREE||!isBoss;$("bossSendWrap").hidden=FREE;
+  if(FREE){bossItems=new Map();bossLoaded=true;}else{unsubBoss=onValue(ref(db,BOSS_PATH),sn=>{const v=sn.val()||{};bossItems=new Map(Object.entries(v));bossLoaded=true;render();},()=>{bossItems=new Map();bossLoaded=true;render();});}
   if(unsubStaff){unsubStaff();unsubStaff=null;}
   if(!FREE)unsubStaff=onValue(ref(db,STAFF_PATH),sn=>{staff=staffFrom(sn.val());staffLoaded=true;drawWho();drawStaff();
     const wq=new URLSearchParams(location.search).get("who"),wt=wq&&staff.find(t=>t.name===wq||wq.includes(t.name));if(wt&&!isBoss&&ls("please-name")!==wt.name)pickTeacher(wt,false);
